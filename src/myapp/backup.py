@@ -54,6 +54,8 @@ class BackupError(RuntimeError):
 
 
 class BackupSettings(BaseSettings):
+    """Where backups go: the GitHub repo, tag prefix, how many to keep, the token."""
+
     model_config = SettingsConfigDict(
         env_prefix="BACKUP_",
         env_file=".env",
@@ -73,10 +75,13 @@ class BackupSettings(BaseSettings):
     @field_validator("github_token", mode="before")
     @classmethod
     def blank_token_is_unset(cls, value: object) -> object:
+        """Treat a blank BACKUP_GITHUB_TOKEN as unset."""
         return None if isinstance(value, str) and not value.strip() else value
 
 
 class FileEntry(BaseModel):
+    """One file in a backup, with its checksum and size."""
+
     sha256: str
     bytes: int
 
@@ -95,6 +100,7 @@ class Manifest(BaseModel):
 
 
 def sha256(path: Path) -> str:
+    """Hex SHA-256 of a file, read in chunks."""
     digest = hashlib.sha256()
     with path.open("rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
@@ -131,6 +137,7 @@ def check_catalog(path: Path) -> tuple[int, int]:
 
 
 def pack_data(data_dir: Path, dest: Path) -> None:
+    """Archive the data directory's files into a gzip tarball at dest."""
     with tarfile.open(dest, "w:gz") as tar:
         for item in sorted(data_dir.iterdir()):
             if item.name not in NOT_PACKED:
@@ -138,6 +145,7 @@ def pack_data(data_dir: Path, dest: Path) -> None:
 
 
 def unpack_data(archive: Path, data_dir: Path) -> None:
+    """Extract a data archive into data_dir, refusing paths that leave it."""
     with tarfile.open(archive) as tar:
         tar.extractall(data_dir, filter="data")  # refuses absolute paths and ../
 
@@ -148,6 +156,7 @@ class Collections:
     def __init__(
         self, settings: QdrantSettings, transport: httpx2.BaseTransport | None = None
     ) -> None:
+        """Connect to Qdrant with the given settings."""
         if settings.url is None:
             raise BackupError("QDRANT_URL is unset: an in-memory index has no backup")
         self.alias = settings.alias
@@ -163,6 +172,7 @@ class Collections:
         )
 
     def live(self) -> str:
+        """Name of the collection the alias points at."""
         name = current_target(self.client, self.alias)
         if name is None:
             raise BackupError(
@@ -171,17 +181,21 @@ class Collections:
         return name
 
     def count(self, name: str) -> int:
+        """Exact number of points in a collection."""
         return self.client.count(name, exact=True).count
 
     def embed_model(self, name: str) -> str | None:
+        """The embedding model recorded on the collection's points, if any."""
         records, _ = self.client.scroll(name, limit=1, with_payload=["embed_model"])
         value = (records[0].payload or {}).get("embed_model") if records else None
         return value if isinstance(value, str) else None
 
     def next_name(self) -> str:
+        """The next unused versioned collection name."""
         return versioned_name(self.alias, next_version(self.client, self.alias))
 
     def save(self, name: str, dest: Path) -> None:
+        """Snapshot a collection and stream the file to dest."""
         snapshot = self.client.create_snapshot(name, wait=True)
         if snapshot is None:
             raise BackupError(f"Qdrant made no snapshot of {name}")
@@ -197,6 +211,7 @@ class Collections:
             )  # the file sits on the same disk
 
     def load(self, snapshot: Path, name: str) -> None:
+        """Upload a snapshot file as a new collection called name."""
         with snapshot.open("rb") as f:
             response = self._http.post(
                 f"collections/{name}/snapshots/upload",
@@ -208,12 +223,15 @@ class Collections:
             self.client.delete_snapshot(name, leftover.name)
 
     def drop(self, name: str) -> None:
+        """Delete a collection."""
         self.client.delete_collection(name)
 
     def activate(self, name: str) -> str | None:
+        """Point the alias at name; return the collection it pointed at before."""
         return point_alias(self.client, self.alias, name)
 
     def close(self) -> None:
+        """Close the HTTP and Qdrant clients."""
         self._http.close()
         self.client.close()
 
@@ -227,6 +245,7 @@ class Releases:
     def __init__(
         self, settings: BackupSettings, transport: httpx2.BaseTransport | None = None
     ) -> None:
+        """Connect to the GitHub API for the configured repo."""
         self.repo = settings.github_repo
         self.prefix = settings.tag_prefix
         self.can_write = settings.github_token is not None
@@ -264,6 +283,7 @@ class Releases:
         return sorted(ours, key=lambda r: r["tag_name"], reverse=True)
 
     def find(self, tag: str) -> dict[str, Any]:
+        """The release with this tag, or the newest one for latest."""
         if tag == "latest":
             releases = self.published()
             if not releases:
@@ -311,6 +331,7 @@ class Releases:
         return str(done["html_url"])
 
     def download(self, release: dict[str, Any], dest: Path) -> None:
+        """Download every asset of a release into dest."""
         for asset in release["assets"]:
             with self._http.stream("GET", asset["browser_download_url"]) as response:
                 if response.is_error:
@@ -334,6 +355,7 @@ class Releases:
         return removed
 
     def close(self) -> None:
+        """Close the HTTP client."""
         self._http.close()
 
 
@@ -422,6 +444,7 @@ def restore(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    """Create, list or restore backups from the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     make = sub.add_parser("create", help="back up the catalog and the live collection")

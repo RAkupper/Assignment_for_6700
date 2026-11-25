@@ -1,4 +1,4 @@
-"""Check for Docker health"""
+"""Docker health check: exit 0 when the service's /health reports ok."""
 
 import json
 import sys
@@ -9,7 +9,7 @@ def check_health(
     url: str = "http://127.0.0.1:8000/health",
     timeout: float = 3.0,
 ) -> bool:
-    """Return whether the service reports a healthy status"""
+    """Return whether the service reports a healthy status."""
     try:
         with urlopen(url, timeout=timeout) as response:
             if response.status != 200:
@@ -21,7 +21,7 @@ def check_health(
 
 
 def main() -> int:
-    """Return an exit Docker"""
+    """Return 0 when healthy and 1 otherwise, as Docker expects."""
     if check_health():
         return 0
     sys.stderr.write("Service health check failed\n")  # Docker keeps it in the state

@@ -1,4 +1,4 @@
-# Read service configuration from environment variables.
+"""Typed settings for the service, model client and ingestion, from the environment."""
 
 # Imports
 from datetime import date
@@ -54,6 +54,8 @@ class ModelSettings(BaseSettings):
 
 # Define typed settings for the service
 class Settings(BaseSettings):
+    """Service settings, read from APP_-prefixed variables."""
+
     model_config = SettingsConfigDict(
         env_prefix="APP_",
         env_file=".env",
@@ -75,7 +77,7 @@ class Settings(BaseSettings):
     @field_validator("admin_api_key", mode="before")
     @classmethod
     def check_admin_key(cls, value: object) -> object:
-        """Treat a blank APP_ADMIN_API_KEY as unset and refuse a guessable one"""
+        """Treat a blank APP_ADMIN_API_KEY as unset and refuse a guessable one."""
         if isinstance(value, str):
             if not value.strip():
                 return None
@@ -85,14 +87,14 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def reject_debug_in_production(self) -> Self:
-        """Reject debug mode in production before the app starts"""
+        """Reject debug mode in production before the app starts."""
         if self.environment == "production" and self.debug:
             raise ValueError("APP_DEBUG must be false in production")
         return self
 
     @model_validator(mode="after")
     def reject_echo_model_in_production(self) -> Self:
-        """Refuse to serve the placeholder echo model in production"""
+        """Refuse to serve the placeholder echo model in production."""
         if self.environment == "production" and self.llm.provider == "echo":
             raise ValueError("LLM_PROVIDER must not be 'echo' in production")
         return self
@@ -102,6 +104,8 @@ CfrPart = Annotated[str, StringConstraints(pattern=r"^\d+ CFR \d+[a-z]?$")]
 
 
 class IngestSettings(BaseSettings):
+    """Ingestion settings, read from INGEST_-prefixed variables."""
+
     model_config = SettingsConfigDict(
         env_prefix="INGEST_",
         env_file=".env",
@@ -131,6 +135,7 @@ class IngestSettings(BaseSettings):
 
     @model_validator(mode="after")
     def reject_duplicate_parts(self) -> Self:
+        """Refuse a list of eCFR parts that names one twice."""
         if len(set(self.ecfr_parts)) != len(self.ecfr_parts):
             raise ValueError("INGEST_ECFR_PARTS has duplicates")
         return self

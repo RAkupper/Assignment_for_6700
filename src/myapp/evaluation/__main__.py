@@ -50,6 +50,7 @@ def post(url: str, payload: dict[str, str], timeout: float) -> tuple[int, Any]:
 
 
 def run_case(base: str, case: Case, timeout: float) -> Result:
+    """Ask the app one test question and score the answer."""
     payload = {"question": case.question}
     if case.visa_type:
         payload["visa_type"] = case.visa_type
@@ -61,6 +62,7 @@ def run_case(base: str, case: Case, timeout: float) -> Result:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    """Run the test set against a live app and print the report."""
     parser = argparse.ArgumentParser(description="Score a live app on fixed questions.")
     parser.add_argument("--base-url", default="http://localhost:8000")
     parser.add_argument("--out", type=Path, help="save the results as JSON")

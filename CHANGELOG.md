@@ -4,6 +4,18 @@ What changed for users in each release. The version lives in `pyproject.toml`;
 each release is a Git tag (`v0.2.0`) and an image in the GitHub Container Registry
 under the same tag. How to cut and deploy one: [docs/deployment.md](docs/deployment.md#release-and-deploy).
 
+## 0.7.0
+
+### Changed
+- Every model loads from a fixed Hugging Face commit: the Qwen GGUF through a pinned
+  `--model-url` (same weights as before, sha256 `6a1a2eb6...`), and BGE, BM25 and the
+  reranker through `REVISIONS` in `vectordb/encoders.py`. A new upload to any of
+  those repos can no longer change answers or the vectors under a built index. The
+  first start after this release downloads the GGUF once more (1.1 GB).
+- Every public module, class and function in `src/` has a docstring, and CI enforces
+  it with ruff's `D` rules (Google style).
+- The README opens with what the app does, who built it, how it works and a demo.
+
 ## 0.6.1
 
 ### Fixed

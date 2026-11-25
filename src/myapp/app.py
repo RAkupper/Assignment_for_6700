@@ -272,6 +272,7 @@ class GenerateResponse(BaseModel):
 
 
 def get_generation_service(request: Request) -> GenerationService:
+    """Return the generation service, or answer 503 when generation is off."""
     service: GenerationService | None = getattr(request.app.state, "generation", None)
     if service is None:
         raise HTTPException(
@@ -302,10 +303,12 @@ def _enforce(limiter: SlidingWindowLimiter, request: Request, per_minute: int) -
 
 
 def limit_asks(request: Request) -> None:
+    """Apply the per-client /ask rate limit."""
     _enforce(asks, request, settings.rate_limit_ask_per_minute)
 
 
 def limit_retrievals(request: Request) -> None:
+    """Apply the per-client /retrieve rate limit."""
     _enforce(retrievals, request, settings.rate_limit_retrieve_per_minute)
 
 

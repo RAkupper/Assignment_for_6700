@@ -17,6 +17,7 @@ class SlidingWindowLimiter:
     """
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        """Start with no requests seen; the clock is injectable for tests."""
         self._clock = clock
         self._seen: dict[str, deque[float]] = {}
         self._lock = Lock()

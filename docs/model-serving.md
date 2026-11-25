@@ -115,7 +115,7 @@ concurrent load stay inside the 120 s client timeout.
 | `LLM_PROVIDER` | `echo` | app | `echo` (no server; tests and CI) or `openai` (any OpenAI-compatible server). Must not be `echo` when `APP_ENVIRONMENT=production`. |
 | `LLM_BASE_URL` | `http://localhost:11434/v1` | app | Server root including `/v1`. In compose: `http://llm:8080/v1`. |
 | `LLM_MODEL` | `qwen2.5:1.5b-instruct` | app, model server | Model name as the server knows it. Compose sets `qwen2.5-1.5b-instruct`, the `--alias` given to llama.cpp. |
-| `LLM_HF_REPO` | `Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M` | model server | GGUF repo and quant that llama.cpp downloads with `-hf`. |
+| `LLM_MODEL_URL` | Qwen2.5-1.5B-Instruct Q4_K_M at commit `91cad51` | model server | GGUF file llama.cpp downloads with `--model-url`, pinned to a commit so the weights never change under us. |
 | `LLM_API_KEY` | unset | app | Bearer token; only for hosted APIs. Stored as `SecretStr`, never printed. |
 | `LLM_TIMEOUT_S` | `120` | app | Read timeout for one generation; on expiry the API returns 504. |
 | `LLM_CONNECT_TIMEOUT_S` | `5` | app | Connect timeout; on failure the API returns 503. |
@@ -146,7 +146,7 @@ server is the upstream llama.cpp image, pinned by digest:
 services:
   llm:
     image: ghcr.io/ggml-org/llama.cpp:server@sha256:<pinned-digest>
-    command: ["-hf", "${LLM_HF_REPO:-Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M}",
+    command: ["--model-url", "${LLM_MODEL_URL:-<pinned GGUF URL>}",
               "--alias", "${LLM_MODEL:-qwen2.5-1.5b-instruct}", "-c", "4096"]
     environment:
       LLAMA_CACHE: /models
@@ -180,7 +180,7 @@ Latency, concurrency and disk use are measured (section 4). What remains:
 
 - answer quality of Qwen2.5-1.5B (Q4_K_M) on a handful of our test questions,
   using `scripts/bench_model.py` against the running stack;
-- if quality falls short, the same run with a larger GGUF via `LLM_HF_REPO`,
+- if quality falls short, the same run with a larger GGUF via `LLM_MODEL_URL`,
   checking it still fits on the 20 GB disk.
 
 The default model is the smallest one that fits the instance; we move up only if
