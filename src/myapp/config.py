@@ -1,6 +1,5 @@
 """Typed settings for the service, model client and ingestion, from the environment."""
 
-# Imports
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -16,7 +15,6 @@ from pydantic import (
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-# Define typed settings for the model backend
 class ModelSettings(BaseSettings):
     """Where the language model runs and how the service talks to it.
 
@@ -52,7 +50,6 @@ class ModelSettings(BaseSettings):
     cache_dir: Path = Path("/models")
 
 
-# Define typed settings for the service
 class Settings(BaseSettings):
     """Service settings, read from APP_-prefixed variables."""
 
@@ -123,9 +120,7 @@ class IngestSettings(BaseSettings):
         "https://www.federalregister.gov/api/v1"
     )
     federal_register_since: date = date(2020, 1, 1)  # first backfill only
-    ecfr_since: date = date(
-        2020, 1, 1
-    )  # history window start; one snapshot per amendment
+    ecfr_since: date = date(2020, 1, 1)  # history window start; one per amendment
     user_agent: str = Field(
         default="dsan6700-ingest (Georgetown DSAN student project)", min_length=1
     )

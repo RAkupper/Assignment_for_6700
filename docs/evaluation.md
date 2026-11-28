@@ -47,15 +47,15 @@ had inline `[n]` citations. Neither is required for a pass.
 Full runs on TEAM02 through `scripts/deploy.sh`, with the same 25 questions and the
 same data (8 CFR 214, 3,882 provision versions).
 
-| Metric | v0.3.0 (Nov 24) | v0.4.0 (Nov 24) | v0.5.0 (Nov 25) |
-| --- | --- | --- | --- |
-| All cases passed | 19/25 | 22/25 | 23/25 |
-| Correct source retrieved | 16/20 | 18/20 | 18/20 |
-| Correct source ranked first | 13/20 | 16/20 | 15/20 |
-| Answers that passed | 16/21 | 18/21 | 19/21 |
-| Declined when it should | 3/4 | 4/4 | 4/4 |
-| Answers with inline citations | 0/19 | 0/20 | 17/20 |
-| Median seconds per question | 18.4 | 13.6 | 23.0 |
+| Metric | v0.3.0 (Nov 24) | v0.4.0 (Nov 24) | v0.5.0 (Nov 25) | v0.6.0 (Nov 25) | v0.6.1 (Nov 25) |
+| --- | --- | --- | --- | --- | --- |
+| All cases passed | 19/25 | 22/25 | 23/25 | 23/25 | 22/25 |
+| Correct source retrieved | 16/20 | 18/20 | 18/20 | 18/20 | 18/20 |
+| Correct source ranked first | 13/20 | 16/20 | 15/20 | 15/20 | 16/20 |
+| Answers that passed | 16/21 | 18/21 | 19/21 | 19/21 | 18/21 |
+| Declined when it should | 3/4 | 4/4 | 4/4 | 4/4 | 4/4 |
+| Answers with inline citations | 0/19 | 0/20 | 17/20 | 17/20 | 18/20 |
+| Median seconds per question | 18.4 | 13.6 | 23.0 | 41.1 | 5.1 |
 
 v0.4.0 added the cross-encoder reranker (#57, cause 3). Three cases flipped to pass:
 
@@ -72,6 +72,14 @@ asker's visa, and flags visa classes that do not exist, which fixed `f4-stem-opt
 and took inline citations from 0 to 17 of 20. The answers are longer, so the median
 went from 13.6 s to 23.0 s. A local run before the deploy had shown only about 2 s
 more, so speed is now measured on TEAM02, not locally.
+
+v0.6.0 added monitoring and changed no answers, but Grafana took 90% of a CPU and
+the median doubled to 41.1 s
+([postmortem](postmortems/2026-11-25-monitoring-slowed-answers.md)). v0.6.1 capped
+Grafana and Prometheus, and the median fell to 5.1 s. `oncampus-hours` failed in
+that run: the right source was retrieved third, as before, but the answer left out
+the number 20. The small model words the same answer differently from run to run, so
+one run can land at 22 or 23 of 25.
 
 Still failing in v0.4.0, and why:
 

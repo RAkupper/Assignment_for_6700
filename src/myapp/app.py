@@ -202,6 +202,14 @@ async def model_error_handler(request: Request, exc: ModelClientError) -> JSONRe
         headers["Retry-After"] = str(RETRY_AFTER_S)  # usually a restart or a full queue
     else:
         status_code = 502
+    cause = exc.__cause__
+    logger.warning(  # the response says what failed; the log says why
+        "{} answered {}: {}{}",
+        request.url.path,
+        status_code,
+        exc,
+        f" ({type(cause).__name__}: {cause})" if cause else "",
+    )
     body = ErrorResponse(detail=str(exc))
     return JSONResponse(
         status_code=status_code, content=body.model_dump(), headers=headers

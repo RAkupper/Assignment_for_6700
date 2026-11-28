@@ -43,7 +43,8 @@ main() {  # a function, so bash has read all of it before git checkout changes t
 
   docker compose run --rm --no-deps -T jobs python -m myapp.ingest.catalog migrate ||
     fail "catalog migration failed" "$previous"
-  docker compose up -d --no-build --wait --wait-timeout 300 ||
+  # 600 s: llm's health check allows 120 s + 30 x 10 s, e.g. to download new weights
+  docker compose up -d --no-build --wait --wait-timeout 600 ||
     fail "the stack did not become healthy" "$previous"
   reload_config
 

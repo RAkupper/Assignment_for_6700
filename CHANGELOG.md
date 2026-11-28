@@ -4,6 +4,31 @@ What changed for users in each release. The version lives in `pyproject.toml`;
 each release is a Git tag (`v0.2.0`) and an image in the GitHub Container Registry
 under the same tag. How to cut and deploy one: [docs/deployment.md](docs/deployment.md#release-and-deploy).
 
+## 0.7.1
+
+### Fixed
+- The evidence header sent to the model read "status today: superseded to
+  2024-01-01" for a rule in force before 2020 that later changed. It now reads "in
+  force until 2024-01-01", and every date is a plain date instead of a timestamp.
+- A search index outage showed users "Check Qdrant and load/activate the catalog".
+  The page now says the search index is not available and to try again in a minute,
+  and the app logs the underlying error, which it did not log before.
+- A rejected question (HTTP 422) showed "Request failed (HTTP 422)" on the page. It
+  now says the question could not be read.
+- `scripts/deploy.sh` waits up to 600 s for the stack instead of 300 s, so a first
+  start that downloads model weights is not reported as a failed deploy.
+- The evaluation run no longer stops if a 200 response is not JSON; that case is
+  scored as a failure.
+
+### Docs
+- `/ask` returns the passages with `status: "model_unavailable"` when the model
+  times out or has no free slot; model-serving.md and rag-quickstart.md said 503 or
+  504.
+- `LLM_DEVICE` and `LLM_CACHE_DIR` are checked but read by nothing; the docs said
+  compose uses them.
+- The README lists `APP_LOG_JSON`, `APP_LOG_LEVEL` and the `monitoring` profile.
+- evaluation.md has the v0.6.0 and v0.6.1 runs.
+
 ## 0.7.0
 
 ### Changed

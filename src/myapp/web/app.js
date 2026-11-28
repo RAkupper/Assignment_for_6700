@@ -11,7 +11,8 @@ const sourcesPanel = document.getElementById("sources");
 
 const ASK_LIMIT_MS = 210000; // past Caddy's 200 s, so the proxy's answer arrives first
 
-const PLAIN_ERRORS = { // Caddy's 502 and 504 have no JSON body
+const PLAIN_ERRORS = { // Caddy's 502 and 504 have no JSON body; FastAPI's 422 detail is a list
+  422: "The question could not be read. Check the question and the date, then try again.",
   502: "The service is restarting. Try again in a moment.",
   504: "The answer took too long. Try again in a minute.",
 };

@@ -117,15 +117,17 @@ concurrent load stay inside the 120 s client timeout.
 | `LLM_MODEL` | `qwen2.5:1.5b-instruct` | app, model server | Model name as the server knows it. Compose sets `qwen2.5-1.5b-instruct`, the `--alias` given to llama.cpp. |
 | `LLM_MODEL_URL` | Qwen2.5-1.5B-Instruct Q4_K_M at commit `91cad51` | model server | GGUF file llama.cpp downloads with `--model-url`, pinned to a commit so the weights never change under us. |
 | `LLM_API_KEY` | unset | app | Bearer token; only for hosted APIs. Stored as `SecretStr`, never printed. |
-| `LLM_TIMEOUT_S` | `120` | app | Read timeout for one generation; on expiry the API returns 504. |
-| `LLM_CONNECT_TIMEOUT_S` | `5` | app | Connect timeout; on failure the API returns 503. |
+| `LLM_TIMEOUT_S` | `120` | app | Bounds one model call, retries included. On expiry `/admin/generate` returns 504 and `/ask` returns the passages with `status: "model_unavailable"`. |
+| `LLM_CONNECT_TIMEOUT_S` | `5` | app | Connect timeout, and the whole timeout of `/ready`'s model check. On failure `/admin/generate` and `/ready` return 503; `/ask` returns the passages. |
 | `LLM_MAX_TOKENS` | `512` | app | Upper bound on answer length. |
 | `LLM_TEMPERATURE` | `0.0` | app | 0 keeps answers deterministic, which helps evaluation. |
-| `LLM_DEVICE` | `cpu` | model server | `cpu`, `cuda` or `auto`; compose uses it to decide on a GPU reservation. |
-| `LLM_CACHE_DIR` | `/models` | model server | Mount point of the weights volume. |
+| `LLM_DEVICE` | `cpu` | nothing yet | `cpu`, `cuda` or `auto`. Kept for a GPU server; the CPU llama.cpp container in compose.yml does not read it. |
+| `LLM_CACHE_DIR` | `/models` | nothing yet | Mount point of the weights volume. compose.yml sets it for llama.cpp as `LLAMA_CACHE=/models`, not from this variable. |
 
-Error mapping (in `app.py`): timeout → **504**, server unreachable or HTTP error →
-**503**, malformed response → **502**. The body is `{"detail": "..."}` and never
+Error mapping for `/admin/generate` and `/ready` (in `app.py`): timeout → **504**,
+server unreachable or HTTP error → **503**, malformed response → **502**. `/ask`
+never fails only because the model did: it returns the passages with
+`status: "model_unavailable"`. The body is `{"detail": "..."}` and never
 contains the prompt or the API key.
 
 ## Hand-offs
