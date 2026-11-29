@@ -23,6 +23,7 @@ from myapp.generation.service import (
     MODEL_UNAVAILABLE,
     GenerationService,
     GenerationSettings,
+    _evidence,
     visa_notes,
 )
 from myapp.model_client import (
@@ -33,7 +34,7 @@ from myapp.model_client import (
 )
 from myapp.observability import setup_logging
 from myapp.vectordb.loader import build, point_id
-from myapp.vectordb.search import Searcher, SearchSettings
+from myapp.vectordb.search import Hit, Searcher, SearchSettings
 from tests.fakes import FakeModelClient
 from tests.vectordb.conftest import FakeEncoder, make_catalog
 
@@ -266,15 +267,19 @@ def test_qdrant_failure_becomes_503(
     api: tuple[TestClient, FakeModelClient],
     generation: GenerationService,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     def fail(*args: object, **kwargs: object) -> list[object]:
         raise ResponseHandlingException(ConnectionError("offline"))
 
     monkeypatch.setattr(generation.searcher, "search", fail)
     client, model = api
+    setup_logging(json_lines=True)
+    capsys.readouterr()
     response = client.post("/ask", json={"question": "test"})
+    assert "ResponseHandlingException" in capsys.readouterr().err  # why, for us
     assert response.status_code == 503  # nothing to show without retrieval
-    assert "Retrieval unavailable" in response.json()["detail"]
+    assert "search index is not available" in response.json()["detail"]
     assert response.headers["Retry-After"] == "30"
     assert model.prompts == []
 
@@ -673,6 +678,39 @@ def test_prompt_states_the_asker_visa_and_numbers_every_source(
     prompt = model.prompts[0]
     assert "The asker's visa, chosen on the page: F-1." in prompt
     assert "End every sentence with the number of the source" in prompt
+
+
+@pytest.mark.parametrize(
+    ("valid_from", "valid_to", "expected"),
+    [
+        (None, None, "status today: superseded)"),
+        ("2023-04-01T00:00:00Z", None, "in force from 2023-04-01)"),
+        (None, "2024-01-01T00:00:00Z", "superseded; in force until 2024-01-01)"),
+        (
+            "2020-01-01T00:00:00Z",
+            "2024-01-01T00:00:00Z",
+            "in force from 2020-01-01; in force until 2024-01-01)",
+        ),
+    ],
+)
+def test_evidence_header_dates_read_correctly(
+    valid_from: str | None, valid_to: str | None, expected: str
+) -> None:
+    hit = Hit(
+        provision_id="8 CFR 214.2(f)(9)(i)",
+        score=1.0,
+        relevance=0.8,
+        heading_path="",
+        parent_text="",
+        text="On-campus employment.",
+        source="ecfr",
+        authority="regulation",
+        status="superseded",
+        visa_types=["F-1"],
+        valid_from=valid_from,
+        valid_to=valid_to,
+    )
+    assert expected in _evidence(1, hit, truncated=False).splitlines()[0]
 
 
 def slo_events(good: str) -> float:

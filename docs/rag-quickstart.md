@@ -97,7 +97,9 @@ Only `question` is required. Omitted filters use the team's retrieval defaults.
 - Generation limits evidence text to a character budget. Returned source text
   matches the excerpts sent to the LLM; `/retrieve` returns full retrieved text.
 - Empty retrieval returns an insufficient-evidence answer without an LLM call.
-- Disabled generation or Qdrant request failures return 503; LLM timeouts return 504.
+- Disabled generation or Qdrant request failures return 503. When only the model
+  fails, times out or has no free slot, `/ask` returns 200 with the passages and
+  `status: "model_unavailable"`.
 
 ## Configuration and storage
 
@@ -108,7 +110,7 @@ Only `question` is required. Omitted filters use the team's retrieval defaults.
 | `GENERATION_ENABLED` | Initialize retrieval and enable question answering at startup |
 | `GENERATION_MAX_CONTEXT_CHARS` | Evidence text budget, default 6000 characters |
 | `GENERATION_MAX_CONCURRENT` | Questions using the model at once; Compose sets it from `LLM_PARALLEL` (2) |
-| `GENERATION_QUEUE_TIMEOUT_S` | Seconds a question waits for a model slot before 503 busy, default 60 |
+| `GENERATION_QUEUE_TIMEOUT_S` | Seconds a question waits for a model slot before it gets the passages only (`model_unavailable`), default 60 |
 | `LLM_*` | Existing generation model client settings |
 
 Compose reads `.env.production.example`, then an optional `.env` for overrides.

@@ -27,7 +27,7 @@ instance is running).
 
 Everything runs on one Jetstream2 CPU instance with Docker Compose, behind Caddy for
 HTTPS. Releases are container images pinned by digest and deployed with
-`scripts/deploy.sh`, which runs a 25-question test set after every deploy (23 of 25
+`scripts/deploy.sh`, which runs a 25-question test set after every deploy (22 or 23 of 25
 pass; [evaluation.md](docs/evaluation.md)). Logs, metrics, a Grafana dashboard and an
 SLO are in [observability.md](docs/observability.md); diagrams are in
 [architecture.md](docs/architecture.md).
@@ -309,7 +309,7 @@ visa status and plans, are encrypted on the way. Setup is in
 
 | Variable (in `.env`) | Default | Meaning |
 | --- | --- | --- |
-| `COMPOSE_PROFILES` | unset | `proxy` starts Caddy. |
+| `COMPOSE_PROFILES` | unset | `proxy` starts Caddy; `monitoring` starts Prometheus and Grafana. TEAM02 uses `proxy,monitoring`. |
 | `APP_DOMAIN` | `localhost` | The name Caddy gets a certificate for, e.g. the instance's Jetstream2 name. |
 | `APP_BIND` | `127.0.0.1` | Address the app's port 8000 listens on. `0.0.0.0` opens it to the internet. |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Addresses uvicorn trusts for `X-Forwarded-For`. Set `*` behind Caddy. |
@@ -323,8 +323,8 @@ check. Make a key on the instance and keep it only in `.env`:
 python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-**Rate limits.** `/ask` holds a model slot for 20 to 45 s, so one client could keep
-both slots busy. Each client address gets 10 `/ask` and 30 `/retrieve` requests per
+**Rate limits.** `/ask` holds a model slot for the whole answer, so one client could
+keep both slots busy. Each client address gets 10 `/ask` and 30 `/retrieve` requests per
 minute, then 429 with `Retry-After`. Behind Caddy every request comes from Caddy's
 address, so uvicorn reads the real one from `X-Forwarded-For`
 (`FORWARDED_ALLOW_IPS=*`). Caddy overwrites any copy a client sends, and that's only
@@ -638,6 +638,8 @@ sync.
 | `APP_ADMIN_API_KEY` | unset | Key for `/admin` routes, sent as `X-Admin-Key`. Unset or blank turns them off (404). At least 32 characters; kept secret in logs and errors. |
 | `APP_RATE_LIMIT_ASK_PER_MINUTE` | `10` | `/ask` requests per client address per minute, then 429. At least 1. |
 | `APP_RATE_LIMIT_RETRIEVE_PER_MINUTE` | `30` | Same for `/retrieve`. |
+| `APP_LOG_JSON` | `true` | One JSON object per log line; `false` for plain text when running locally. |
+| `APP_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. |
 
 Model settings use the `LLM_` prefix and are read by `ModelSettings` in the same
 file. The defaults need no model server (`LLM_PROVIDER=echo`), so tests and CI run
@@ -654,8 +656,8 @@ anywhere.
 | `LLM_RETRY_MAX_WAIT_S` | `10` | Longest wait between tries; a longer `Retry-After` means give up at once. |
 | `LLM_MAX_TOKENS` | `512` | Must be positive. |
 | `LLM_TEMPERATURE` | `0.0` | Between 0 and 2. |
-| `LLM_DEVICE` | `cpu` | `cpu`, `cuda` or `auto`; read by the model server. |
-| `LLM_CACHE_DIR` | `/models` | Where the model server keeps weights (a mounted volume). |
+| `LLM_DEVICE` | `cpu` | `cpu`, `cuda` or `auto`. Checked but not used: the CPU llama.cpp container ignores it. |
+| `LLM_CACHE_DIR` | `/models` | Checked but not used: compose.yml sets llama.cpp's cache with `LLAMA_CACHE=/models`. |
 
 Those are the code defaults. Under Compose they're set for the llama.cpp container
 (`LLM_PROVIDER=openai`, `LLM_BASE_URL=http://llm:8080/v1`,

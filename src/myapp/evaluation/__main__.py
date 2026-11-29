@@ -34,7 +34,10 @@ def post(url: str, payload: dict[str, str], timeout: float) -> tuple[int, Any]:
     for attempt in range(MAX_WAITS + 1):
         try:
             with urlopen(request, timeout=timeout) as response:
-                return response.status, json.load(response)
+                try:
+                    return response.status, json.load(response)
+                except ValueError:  # scored as a failure instead of ending the run
+                    return response.status, None
         except HTTPError as exc:
             wait = exc.headers.get("Retry-After", "")
             if exc.code in (429, 503) and wait.isdigit() and attempt < MAX_WAITS:

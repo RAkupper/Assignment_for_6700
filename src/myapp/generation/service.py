@@ -149,8 +149,8 @@ class GenerationService:
                 )
         except (UnexpectedResponse, ResponseHandlingException) as exc:
             raise ModelUnavailableError(
-                "Retrieval unavailable. Check Qdrant and load/activate the catalog."
-            ) from exc
+                "The search index is not available right now. Try again in a minute."
+            ) from exc  # the page shows this; the cause is logged by the handler
 
     def ask(self, request: QuestionRequest, model: ModelClient) -> Answer:
         """Retrieve passages and have the model answer from them.
@@ -181,7 +181,6 @@ class GenerationService:
     def _generate(
         self, request: QuestionRequest, hits: list[Hit], model: ModelClient
     ) -> Answer:
-
         # Keep every selected source represented, with a bounded excerpt per source.
         limit = max(1, self.settings.max_context_chars // len(hits))
         sources = [h.model_copy(update={"text": h.text[:limit]}) for h in hits]
@@ -267,9 +266,9 @@ def _evidence(number: int, hit: Hit, truncated: bool) -> str:
     kind = hit.authority.replace("_", " ")
     status = "proposed rule, not law" if hit.status == "proposed" else hit.status
     head = f"[{number}] {hit.provision_id} ({kind}; status today: {status}"
-    head += f"; in force {hit.valid_from}" if hit.valid_from else ""
-    head += f" to {hit.valid_to})" if hit.valid_to else ")"
-    lines = [head]
+    head += f"; in force from {hit.valid_from[:10]}" if hit.valid_from else ""
+    head += f"; in force until {hit.valid_to[:10]}" if hit.valid_to else ""
+    lines = [head + ")"]
     if hit.heading_path:
         lines.append(f"Heading: {hit.heading_path}")
     if hit.parent_text:

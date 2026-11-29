@@ -56,7 +56,7 @@ process, so running two replicas behind one Kubernetes Service would break them:
 | State | Where it lives | What goes wrong with two replicas |
 | --- | --- | --- |
 | Rate limits (`SlidingWindowLimiter` in `app.py`) | a dict in each process | each replica counts on its own, so a client gets twice the limit, and a restart forgets every count |
-| Answer slots (`BoundedSemaphore` in `generation/service.py`) | a semaphore in each process | each replica lets `GENERATION_MAX_CONCURRENT` answers through, so the model server sees twice the load it has slots for, and requests queue or time out there instead of getting a quick 503 |
+| Answer slots (`BoundedSemaphore` in `generation/service.py`) | a semaphore in each process | each replica lets `GENERATION_MAX_CONCURRENT` answers through, so the model server sees twice the load it has slots for, and requests queue or time out there instead of quickly getting the passages alone |
 
 The fix is to move both out of the process. Rate limits go in Redis (a counter per
 client and window with an expiry), or at the ingress, which most controllers can
