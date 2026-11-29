@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "assignment-1"
-version = "0.6.1"
+version = "0.7.0"
 description = "RAG question answering on U.S. immigration rules for international students"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -13,6 +13,7 @@ dependencies = [
     "fastapi>=0.141.1",
     "fastembed>=0.9.1",
     "httpx2>=2.13.0",
+    "huggingface-hub>=1.33.0",
     "loguru>=0.7.3",
     "prometheus-client>=0.26.0",
     "pydantic-settings>=2.15.0",
@@ -44,10 +45,14 @@ line-length = 88
 target-version = "py313"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "T20"]  # T20: no print(); log with loguru
+select = ["E", "F", "I", "UP", "B", "T20", "D"]  # T20: no print(); D: docstrings
 
 [tool.ruff.lint.per-file-ignores]
-"scripts/**" = ["T20"]  # one-off benchmarks print their numbers
+"scripts/**" = ["T20", "D"]  # one-off benchmarks print their numbers
+"tests/**" = ["D"]  # test names say what they check
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 # Static type checking
 [tool.mypy]

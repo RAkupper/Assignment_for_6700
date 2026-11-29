@@ -40,6 +40,7 @@ class Case(BaseModel):
 
     @model_validator(mode="after")
     def check(self) -> "Case":
+        """Refuse source patterns that are not citations."""
         for pattern in self.expect_sources + self.forbid_sources:
             if not CITATION.match(pattern):
                 raise ValueError(f"{self.id}: not a citation: {pattern!r}")
@@ -73,6 +74,7 @@ class Result(BaseModel):
 
 
 def load_cases(path: Path = QUESTIONS) -> list[Case]:
+    """Read the test questions, refusing duplicate ids."""
     cases = [Case.model_validate(c) for c in json.loads(path.read_text())]
     ids = [c.id for c in cases]
     duplicates = sorted({i for i in ids if ids.count(i) > 1})

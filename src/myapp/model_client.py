@@ -75,6 +75,7 @@ class OpenAICompatibleClient:
         clock: Callable[[], float] = time.monotonic,
         jitter: Callable[[float, float], float] = random.uniform,
     ) -> None:
+        """Set up the HTTP client; sleep, clock and jitter are injectable for tests."""
         self.settings = settings
         self._sleep = sleep
         self._clock = clock

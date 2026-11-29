@@ -26,8 +26,10 @@ services:
   llm:
     image: ghcr.io/ggml-org/llama.cpp:server@sha256:f41d47eee678c02656eefc9ed8cce76cab584aa7032805eeef0e6639fcfda485
     command:
-      - -hf
-      - ${LLM_HF_REPO:-Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M}
+      # The weights at a fixed commit (sha256 6a1a2eb6...e9407e, 1.1 GB); -hf would take
+      # whatever the repo holds on the day of the download.
+      - --model-url
+      - ${LLM_MODEL_URL:-https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf}
       - --alias
       - ${LLM_MODEL:-qwen2.5-1.5b-instruct}
       # Two slots with 4096 tokens each. One /ask prompt is ~1,400 tokens; 4 slots on

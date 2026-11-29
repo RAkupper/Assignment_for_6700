@@ -20,6 +20,8 @@ from myapp.vectordb.search import Hit, Searcher
 
 
 class GenerationSettings(BaseSettings):
+    """Answer generation settings, read from GENERATION_-prefixed variables."""
+
     model_config = SettingsConfigDict(
         env_prefix="GENERATION_", env_file=".env", extra="ignore"
     )
@@ -53,6 +55,7 @@ class GenerationService:
     """One instance per app process. Sync methods run in FastAPI worker threads."""
 
     def __init__(self, searcher: Searcher, settings: GenerationSettings) -> None:
+        """Use the given searcher and allow settings.max_concurrent answers at once."""
         self.searcher = searcher
         self.settings = settings
         # Share loaded embedding models without concurrent encoder invocations.
@@ -61,9 +64,11 @@ class GenerationService:
 
     @classmethod
     def from_settings(cls, settings: GenerationSettings) -> "GenerationService":
+        """Build the service with a Searcher configured from the environment."""
         return cls(Searcher.from_settings(), settings)
 
     def close(self) -> None:
+        """Close the Qdrant client."""
         self.searcher.client.close()
 
     def check_ready(self) -> None:
@@ -148,6 +153,11 @@ class GenerationService:
             ) from exc
 
     def ask(self, request: QuestionRequest, model: ModelClient) -> Answer:
+        """Retrieve passages and have the model answer from them.
+
+        With nothing retrieved, it says the rules do not cover the question without
+        calling the model. If the model fails, it returns the passages alone.
+        """
         hits = self.retrieve(request)
         if not hits:  # answered without the model, so it never waits for a slot
             return Answer(

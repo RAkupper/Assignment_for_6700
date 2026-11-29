@@ -234,7 +234,7 @@ CFR_CITATION = re.compile(r"^(\d+) CFR (\d+[a-z]?\.\d+[a-z]?)((?:\([^()\s]+\))*)
 
 
 def source_url(provision_id: str, source: str, as_of: date | None = None) -> str | None:
-    """eCFR link to the paragraph; a dated link when the question is historical."""
+    """ECFR link to the paragraph; a dated link when the question is historical."""
     match = CFR_CITATION.match(provision_id) if source == "ecfr" else None
     if match is None:
         return None

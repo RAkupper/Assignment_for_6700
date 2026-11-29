@@ -1,23 +1,69 @@
-# Assignment_for_6700
+# Student Visa Guide
 
-RAG prototype: `/ask` now connects the team's `vectordb` retrieval to the new
-`generation` module and the existing model client. See the
-[short startup guide](docs/rag-quickstart.md) for the unified `compose.yml` and catalog loading.
+Answers to questions about U.S. student visa rules, from the regulations themselves.
+An F, M or J student asks something like "How many hours can I work on campus?" and
+gets a short answer in which every sentence cites the rule it comes from, with links
+to the exact paragraph of the Code of Federal Regulations. When the rules indexed here
+do not cover a question, it says so and points to the school's Designated School
+Official instead of guessing.
 
-An installable FastAPI service skeleton for our course ML inference API. This week it
-exposes a typed `/health` endpoint; later assignments will put a model behind it.
+DSAN 6700 (Georgetown) final project by Bryce Grover, Juncheng (Jeremy) Han, Kye
+Toussaint, Tianwei Shi and Tianyu Zhao.
 
-HW2 added Qwen2.5-1.5B-Instruct in a llama.cpp container (`/generate`, now
-`/admin/generate` behind a key) and a
-scikit-learn digit classifier (`/predict`). `/predict` was removed in #44 once `/ask`
-replaced it; the HW2 blocking-call audit is still in
+**Live:** https://team02.cis240466.projects.jetstream-cloud.org (when the TEAM02
+instance is running).
+
+## How it works
+
+1. **Ingestion** downloads 8 CFR 214 from the eCFR with its full amendment history
+   since 2020 and stores each paragraph as a versioned provision in a SQLite catalog
+   (3,882 provision versions).
+2. **Indexing** embeds every provision with BGE (dense) and BM25 (sparse) into Qdrant,
+   with the visa classes, authority, status and dates it is in force as filters.
+3. **Retrieval** runs both searches, fuses them, and reranks the top 20 with a
+   cross-encoder. A question with nothing relevant enough is declined here.
+4. **Generation** sends the numbered passages to Qwen2.5-1.5B-Instruct on llama.cpp,
+   which writes 2 to 4 sentences, each ending with the number of its source.
+
+Everything runs on one Jetstream2 CPU instance with Docker Compose, behind Caddy for
+HTTPS. Releases are container images pinned by digest and deployed with
+`scripts/deploy.sh`, which runs a 25-question test set after every deploy (23 of 25
+pass; [evaluation.md](docs/evaluation.md)). Logs, metrics, a Grafana dashboard and an
+SLO are in [observability.md](docs/observability.md); diagrams are in
+[architecture.md](docs/architecture.md).
+
+## Demo
+
+On the page, pick a visa, type a question or click an example, and the answer appears
+with its sources below it; each `[n]` links to its passage. Questions that show the
+range:
+
+| Question | What it shows |
+| --- | --- |
+| How many hours can I work on campus? | A numeric answer with its citation |
+| How long can I stay in the US after graduation? (rules as of 2023-08-01) | The rule in force on a past date |
+| Can an F-4 visa holder apply for STEM OPT? | Says there is no F-4 class instead of answering yes |
+| What is the capital of France? | Declined: nothing in the rules covers it |
+
+The same from the command line:
+
+```bash
+curl -s https://team02.cis240466.projects.jetstream-cloud.org/ask \
+  -H 'Content-Type: application/json' \
+  -d '{"question": "How many hours can I work on campus?", "visa_type": "F-1"}'
+```
+
+The response has `answer`, `status` (`answered`, `insufficient_evidence` or
+`model_unavailable`) and `sources`, each with its citation, text and eCFR link.
+
+## Course history
+
+The repository started as the course's FastAPI service skeleton. HW2 added
+Qwen2.5-1.5B-Instruct in a llama.cpp container (`/generate`, now `/admin/generate`
+behind a key) and a scikit-learn digit classifier (`/predict`), which was removed in
+#44 once `/ask` replaced it. The HW2 blocking-call audit is in
 [docs/hw2-discussion.md](docs/hw2-discussion.md) and the `blocking-before` and
-`blocking-after` tags. We deploy on Jetstream2 with `docker compose up -d`.
-
-Final project: the retrieval layer for RAG over U.S. immigration rules is in progress.
-Provision text from the ingestion catalog is embedded and stored in a Qdrant vector
-database with dense (BGE) and sparse (BM25) vectors and filterable metadata. See
-[Vector database](#vector-database-qdrant).
+`blocking-after` tags.
 
 ## Contents
 
@@ -302,9 +348,11 @@ its answer as text, with source links built by the server rather than by the mod
 **Dependencies.** Python packages are pinned with hashes in `uv.lock`; GitHub
 Actions and pre-commit hooks to commit SHAs; the Python, uv, llama.cpp, Qdrant and
 Caddy images to digests. Updating one is a pull request that changes the pin.
-gitleaks runs in pre-commit and in CI to keep keys out of the history. Not pinned
-yet: the model weights (`LLM_HF_REPO`) and the embedding models, which download by
-name.
+gitleaks runs in pre-commit and in CI to keep keys out of the history. Model weights
+are pinned to Hugging Face commits: the GGUF by its URL (`LLM_MODEL_URL`), and the
+embedding, BM25 and reranker models in `REVISIONS` in `src/myapp/vectordb/encoders.py`,
+so a new upload to a model repo cannot change answers or the vectors under a built
+index.
 
 ## Docker
 

@@ -7,6 +7,9 @@ from typing import Any
 
 from fastembed import SparseEmbedding, SparseTextEmbedding, TextEmbedding
 from fastembed.rerank.cross_encoder import TextCrossEncoder
+from huggingface_hub import snapshot_download
+from huggingface_hub.utils import disable_progress_bars
+from loguru import logger
 from numpy.typing import NDArray
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,6 +18,42 @@ from qdrant_client import models
 QUERY_PREFIX = (  # BGE is asymmetric: queries only, never documents
     "Represent this sentence for searching relevant passages: "
 )
+
+# The Hugging Face commit each model loads from. fastembed alone takes the newest
+# commit, which could change the vectors under an index built with an older one.
+REVISIONS = {
+    "BAAI/bge-small-en-v1.5": "aa8f8b060edb00e03bfdd08813a2949946c8ba55",
+    "Qdrant/bm25": "22b8d2af71a76161e18dd432d2cee0eefa66e412",
+    "Xenova/ms-marco-MiniLM-L-6-v2": "a09144355adeed5f58c8ed011d209bf8ee5a1fec",
+}
+HUB_FILES = [  # what fastembed fetches besides each model's own files
+    "config.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "special_tokens_map.json",
+    "preprocessor_config.json",
+]
+Fastembed = type[TextEmbedding] | type[SparseTextEmbedding] | type[TextCrossEncoder]
+
+
+def pinned(kind: Fastembed, model: str, cache_dir: str | None) -> str | None:
+    """Download a model at its pinned commit and return the folder to load it from.
+
+    Fetches only the files fastembed would, into the same cache. A model without a
+    pin returns None, so fastembed loads the newest commit; that is logged.
+    """
+    revision = REVISIONS.get(model)
+    if revision is None:
+        logger.warning("{} has no pinned revision; loading the newest", model)
+        return None
+    disable_progress_bars()  # one bar per file otherwise, in JSON logs
+    spec = next(m for m in kind.list_supported_models() if m["model"] == model)
+    return snapshot_download(
+        spec["sources"]["hf"],
+        revision=revision,
+        cache_dir=cache_dir,
+        allow_patterns=[*HUB_FILES, spec["model_file"], *spec["additional_files"]],
+    )
 
 
 class EmbeddingSettings(BaseSettings):
@@ -50,8 +89,18 @@ class Encoder:
         self.dense_model = settings.dense_model
         self.dim = TextEmbedding.get_embedding_size(settings.dense_model)
         self.batch_size = settings.batch_size
-        self._dense = TextEmbedding(settings.dense_model, cache_dir=cache)
-        self._sparse = SparseTextEmbedding(settings.sparse_model, cache_dir=cache)
+        self._dense = TextEmbedding(
+            settings.dense_model,
+            cache_dir=cache,
+            specific_model_path=pinned(TextEmbedding, settings.dense_model, cache),
+        )
+        self._sparse = SparseTextEmbedding(
+            settings.sparse_model,
+            cache_dir=cache,
+            specific_model_path=pinned(
+                SparseTextEmbedding, settings.sparse_model, cache
+            ),
+        )
 
     def embed_documents(self, texts: Sequence[str]) -> list[Encoded]:
         """Encode provision texts in batches, without the query prefix."""
@@ -73,7 +122,11 @@ class CrossEncoderReranker:
         """Load the cross-encoder, downloading it to the cache the first time."""
         self.model = model
         cache = str(cache_dir) if cache_dir else None
-        self._model = TextCrossEncoder(model, cache_dir=cache)
+        self._model = TextCrossEncoder(
+            model,
+            cache_dir=cache,
+            specific_model_path=pinned(TextCrossEncoder, model, cache),
+        )
 
     def rerank(self, query: str, documents: Sequence[str]) -> list[float]:
         """One score per passage, higher is more relevant; scores are logits."""
