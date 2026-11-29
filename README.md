@@ -349,8 +349,9 @@ its answer as text, with source links built by the server rather than by the mod
 Actions and pre-commit hooks to commit SHAs; the Python, uv, llama.cpp, Qdrant and
 Caddy images to digests. Updating one is a pull request that changes the pin.
 gitleaks runs in pre-commit and in CI to keep keys out of the history. Model weights
-are pinned to Hugging Face commits: the GGUF by its URL (`LLM_MODEL_URL`), and the
-embedding, BM25 and reranker models in `REVISIONS` in `src/myapp/vectordb/encoders.py`,
+are pinned to Hugging Face commits: the GGUF in `src/myapp/llm_weights.py`, which
+`scripts/deploy.sh` runs to put it in the llm-models volume, and the embedding, BM25
+and reranker models in `REVISIONS` in `src/myapp/vectordb/encoders.py`,
 so a new upload to a model repo cannot change answers or the vectors under a built
 index.
 
@@ -828,6 +829,7 @@ Assignment_for_6700/
 │   ├── ratelimit.py           # per-client sliding-window limits for /ask and /retrieve
 │   ├── observability.py       # JSON logs, request IDs, Prometheus metrics
 │   ├── backup.py              # backups as GitHub data releases; verified restore
+│   ├── llm_weights.py         # puts the pinned GGUF where llama.cpp loads it
 │   ├── ingest/                # source protocol and validated ingestion records
 │   ├── generation/
 │   │   ├── schemas.py        # QuestionRequest and Answer
@@ -858,6 +860,7 @@ Assignment_for_6700/
     ├── test_model_client.py   # client lifecycle and dependency override
     ├── test_openai_client.py  # model settings, HTTP client, error mapping
     ├── test_backup.py         # backup contents, checks, restore and rollback, releases API
+    ├── test_llm_weights.py    # the pinned GGUF lands where compose.yml loads it
     ├── test_ratelimit.py      # 429 with Retry-After, per-client limits, no-store
     ├── test_ready.py          # /ready endpoint and the client ping
     ├── generation/            # API + actual loader/searcher integration, fake inference

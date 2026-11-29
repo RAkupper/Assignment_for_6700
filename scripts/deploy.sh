@@ -5,7 +5,8 @@
 # 1. Check out the release tag, so compose.yml and the Caddyfile match the image.
 # 2. Pull ghcr.io/rakupper/assignment_for_6700:<version> and record its digest.
 # 3. Pin that digest in .env as APP_IMAGE, so restarts and reboots keep it.
-# 4. Run pending catalog migrations (each backs the catalog up first).
+# 4. Run pending catalog migrations (each backs the catalog up first), and put the
+#    pinned GGUF in the llm-models volume (a no-op once it is there).
 # 5. Start the stack on the image, reload Caddy and Prometheus config, wait for
 #    /ready, check /health reports <version>.
 # 6. Run the evaluation set against it (SKIP_EVAL=1 skips, e.g. in an emergency).
@@ -43,6 +44,8 @@ main() {  # a function, so bash has read all of it before git checkout changes t
 
   docker compose run --rm --no-deps -T jobs python -m myapp.ingest.catalog migrate ||
     fail "catalog migration failed" "$previous"
+  docker compose run --rm --no-deps -T --user 0 jobs python -m myapp.llm_weights ||
+    fail "could not put the model weights in place" "$previous"
   # 600 s: llm's health check allows 120 s + 30 x 10 s, e.g. to download new weights
   docker compose up -d --no-build --wait --wait-timeout 600 ||
     fail "the stack did not become healthy" "$previous"
