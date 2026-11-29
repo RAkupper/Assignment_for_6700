@@ -4,6 +4,16 @@ What changed for users in each release. The version lives in `pyproject.toml`;
 each release is a Git tag (`v0.2.0`) and an image in the GitHub Container Registry
 under the same tag. How to cut and deploy one: [docs/deployment.md](docs/deployment.md#release-and-deploy).
 
+## 0.7.2
+
+### Fixed
+- 0.7.1 never went live: llama.cpp, given only `--model-url`, started in router mode
+  and listed a different cached model, so `/ready` failed and the deploy stopped
+  ([postmortem](docs/postmortems/2026-11-28-pinned-model-not-served.md)). The GGUF
+  is now downloaded at its pinned commit by `python -m myapp.llm_weights`, which
+  `scripts/deploy.sh` runs before starting the stack, and llama.cpp loads it with
+  `-m`. `LLM_MODEL_URL` is replaced by `LLM_MODEL_FILE`.
+
 ## 0.7.1
 
 ### Fixed

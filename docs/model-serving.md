@@ -115,7 +115,7 @@ concurrent load stay inside the 120 s client timeout.
 | `LLM_PROVIDER` | `echo` | app | `echo` (no server; tests and CI) or `openai` (any OpenAI-compatible server). Must not be `echo` when `APP_ENVIRONMENT=production`. |
 | `LLM_BASE_URL` | `http://localhost:11434/v1` | app | Server root including `/v1`. In compose: `http://llm:8080/v1`. |
 | `LLM_MODEL` | `qwen2.5:1.5b-instruct` | app, model server | Model name as the server knows it. Compose sets `qwen2.5-1.5b-instruct`, the `--alias` given to llama.cpp. |
-| `LLM_MODEL_URL` | Qwen2.5-1.5B-Instruct Q4_K_M at commit `91cad51` | model server | GGUF file llama.cpp downloads with `--model-url`, pinned to a commit so the weights never change under us. |
+| `LLM_MODEL_FILE` | `/models/pinned/qwen2.5-1.5b-instruct-q4_k_m.gguf` | model server | GGUF llama.cpp loads with `-m`. `python -m myapp.llm_weights` puts Qwen2.5-1.5B-Instruct Q4_K_M there at commit `91cad51`, so the weights never change under us. |
 | `LLM_API_KEY` | unset | app | Bearer token; only for hosted APIs. Stored as `SecretStr`, never printed. |
 | `LLM_TIMEOUT_S` | `120` | app | Bounds one model call, retries included. On expiry `/admin/generate` returns 504 and `/ask` returns the passages with `status: "model_unavailable"`. |
 | `LLM_CONNECT_TIMEOUT_S` | `5` | app | Connect timeout, and the whole timeout of `/ready`'s model check. On failure `/admin/generate` and `/ready` return 503; `/ask` returns the passages. |
@@ -148,7 +148,7 @@ server is the upstream llama.cpp image, pinned by digest:
 services:
   llm:
     image: ghcr.io/ggml-org/llama.cpp:server@sha256:<pinned-digest>
-    command: ["--model-url", "${LLM_MODEL_URL:-<pinned GGUF URL>}",
+    command: ["-m", "${LLM_MODEL_FILE:-/models/pinned/<pinned>.gguf}",
               "--alias", "${LLM_MODEL:-qwen2.5-1.5b-instruct}", "-c", "4096"]
     environment:
       LLAMA_CACHE: /models
@@ -182,7 +182,9 @@ Latency, concurrency and disk use are measured (section 4). What remains:
 
 - answer quality of Qwen2.5-1.5B (Q4_K_M) on a handful of our test questions,
   using `scripts/bench_model.py` against the running stack;
-- if quality falls short, the same run with a larger GGUF via `LLM_MODEL_URL`,
+- if quality falls short, the same run with a larger GGUF: fetch it with
+  `python -m myapp.llm_weights --repo ... --file ... --revision ...` and point
+  `LLM_MODEL_FILE` at it,
   checking it still fits on the 20 GB disk.
 
 The default model is the smallest one that fits the instance; we move up only if

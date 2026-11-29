@@ -473,8 +473,8 @@ search index.
    provisions_v1: 3882 points  (live)
    ```
 
-4. **Release.** Deploy the current version, which also starts Caddy and gets the
-   certificate:
+4. **Release.** Deploy the current version, which also downloads the model weights
+   (1.1 GB, once), starts Caddy and gets the certificate:
 
    ```bash
    scripts/deploy.sh v0.2.0
