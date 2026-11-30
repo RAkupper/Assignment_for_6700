@@ -8,6 +8,7 @@ import argparse
 import json
 import sqlite3
 import uuid
+from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from contextlib import closing
 from dataclasses import dataclass
@@ -38,22 +39,38 @@ from myapp.vectordb.encoders import EmbeddingSettings, Encoded, Encoder
 POINT_NAMESPACE = uuid.UUID("5b6f2c1e-6f1a-4b8e-9a8e-2f6d1c3b7a90")  # never change
 
 LEAD_WORDS = 60  # parent lead-in kept short so chunks stay under 512 tokens
-SCHEMA_REQUIRED = 2  # parsed_by_run arrived in migration 0002
+# Retrieval units (#57, cause 1). BGE reads 512 tokens, so a provision over
+# LONG_WORDS is embedded as overlapping windows, each its own point; a provision
+# that ends in a colon is embedded with the start of the subparagraphs it leads
+# into, and search returns those subparagraphs with it.
+LONG_WORDS = 200
+WINDOW_WORDS = 150
+WINDOW_OVERLAP = 40
+CHILD_WORDS = 120
+LEADS_IN = (":", "\u2014", "\u2013", "-")  # "...if:" or "...the following\u2014"
+SCHEMA_REQUIRED = 3  # versioned headings and parents arrived in migration 0003
 
 VERSIONS_SQL = """
-SELECT p.provision_id, p.source, p.heading_path, p.authority, p.visa_types,
-       v.version, v.text, v.status, v.valid_from, v.valid_to,
-       (SELECT pv.text FROM provision_versions pv
-         WHERE pv.provision_id = p.parent_id
-           AND coalesce(pv.valid_from, '') <= coalesce(v.valid_from, '')
-           AND (pv.valid_to IS NULL OR pv.valid_to > coalesce(v.valid_from, ''))
-         ORDER BY pv.version DESC LIMIT 1) AS parent_text
+SELECT p.provision_id, p.source, p.authority,
+       coalesce(v.heading_path, p.heading_path) AS heading_path,
+       coalesce(v.visa_types, p.visa_types) AS visa_types,
+       CASE WHEN v.heading_path IS NULL THEN p.parent_id ELSE v.parent_id END
+           AS parent_id,
+       coalesce(v.ordinal, p.ordinal) AS ordinal,
+       v.version, v.text, v.status, v.valid_from, v.valid_to
 FROM provision_versions v
 JOIN provisions p ON p.provision_id = v.provision_id
 JOIN fetches f ON f.fetch_id = v.fetch_id
 JOIN runs r ON r.run_id = f.parsed_by_run
 WHERE r.status = 'succeeded'
 ORDER BY p.provision_id, v.version
+"""
+
+FRESHNESS_SQL = """
+SELECT (SELECT max(f.source_version) FROM fetches f
+          JOIN runs r ON r.run_id = f.parsed_by_run WHERE r.status = 'succeeded'),
+       (SELECT max(finished_at) FROM runs
+          WHERE command = 'fetch' AND status = 'succeeded')
 """
 
 
@@ -73,12 +90,12 @@ class DocumentEncoder(Protocol):
 
 @dataclass(frozen=True)
 class Chunk:
-    """One provision version ready to embed, with the payload stored beside it."""
+    """One piece of a provision version to embed, with the payload stored beside it."""
 
     provision_id: str
     version: int
     chunk: int
-    text: str  # what gets embedded: heading path prepended
+    text: str  # what gets embedded: heading path and lead-in prepended
     payload: dict[str, Any]
 
 
@@ -101,8 +118,30 @@ def _lead(text: str | None) -> str:
     return " ".join(words[:LEAD_WORDS]) + (" ..." if len(words) > LEAD_WORDS else "")
 
 
+def windows(text: str) -> list[str]:
+    """The whole text, or overlapping windows of it when it is too long to embed."""
+    words = text.split()
+    if len(words) <= LONG_WORDS:
+        return [text]
+    step = WINDOW_WORDS - WINDOW_OVERLAP
+    starts = range(0, len(words) - WINDOW_OVERLAP, step)
+    return [" ".join(words[i : i + WINDOW_WORDS]) for i in starts]
+
+
+def _in_force(row: sqlite3.Row, day: str | None) -> bool:
+    """Whether a version was in force on `day`; None is before the window began."""
+    when = day or ""
+    return (row["valid_from"] or "") <= when and (
+        row["valid_to"] is None or row["valid_to"] > when
+    )
+
+
+def _date(value: str | None) -> str | None:
+    return value[:10] if value else None
+
+
 def read_chunks(catalog: Path) -> Iterator[Chunk]:
-    """One chunk per provision version, embedded with its parent's lead-in."""
+    """Chunks for every provision version, embedded with its parent's lead-in."""
     uri = f"file:{catalog}?mode=ro"  # the loader never writes the catalog
     with closing(sqlite3.connect(uri, uri=True)) as con:
         con.row_factory = sqlite3.Row
@@ -112,33 +151,67 @@ def read_chunks(catalog: Path) -> Iterator[Chunk]:
                 f"catalog schema is at {have}, the loader needs {SCHEMA_REQUIRED}: "
                 "run python -m myapp.ingest.catalog migrate"
             )
-        for row in con.execute(VERSIONS_SQL):
-            heading = row["heading_path"] or ""
-            lead = _lead(row["parent_text"])
-            payload = {
-                "provision_id": row["provision_id"],
-                "version": row["version"],
-                "chunk": 0,
-                "source": row["source"],
-                "authority": row["authority"],
-                "status": row["status"],
-                "visa_types": json.loads(row["visa_types"] or "[]"),
-                "valid_from": to_rfc3339(row["valid_from"]),
-                "valid_to": to_rfc3339(row["valid_to"]),  # None means in force now
-                "heading_path": heading,
-                "parent_text": lead,
-                "text": row["text"],
-            }
-            embedded = " ".join(
-                x for x in (f"{heading}." if heading else "", lead, row["text"]) if x
-            )
-            yield Chunk(
-                provision_id=row["provision_id"],
-                version=row["version"],
-                chunk=0,
-                text=embedded,
-                payload=payload,
-            )
+        rows = con.execute(VERSIONS_SQL).fetchall()
+        as_of, checked = con.execute(FRESHNESS_SQL).fetchone()
+    by_id: dict[str, list[sqlite3.Row]] = defaultdict(list)
+    kids: dict[str, list[sqlite3.Row]] = defaultdict(list)
+    for row in rows:
+        by_id[row["provision_id"]].append(row)
+        if row["parent_id"]:
+            kids[row["parent_id"]].append(row)
+    freshness = {"data_as_of": _date(as_of), "checked_on": _date(checked)}
+    for row in rows:
+        day = row["valid_from"]
+        parent = next(
+            (p for p in reversed(by_id.get(row["parent_id"], [])) if _in_force(p, day)),
+            None,
+        )
+        children = sorted(
+            (c for c in kids.get(row["provision_id"], []) if _in_force(c, day)),
+            key=lambda c: c["ordinal"],
+        )
+        yield from _chunks(row, parent, children, freshness)
+
+
+def _chunks(
+    row: sqlite3.Row,
+    parent: sqlite3.Row | None,
+    children: list[sqlite3.Row],
+    freshness: dict[str, str | None],
+) -> Iterator[Chunk]:
+    heading = row["heading_path"] or ""
+    lead = _lead(parent["text"] if parent else None)
+    text = row["text"]
+    expand = bool(children) and text.rstrip().endswith(LEADS_IN)
+    pieces = windows(text)
+    follow = ""
+    if expand and len(pieces) == 1:
+        words = " ".join(c["text"] for c in children).split()
+        follow = " ".join(words[:CHILD_WORDS])
+    for number, piece in enumerate(pieces):
+        payload = {
+            "provision_id": row["provision_id"],
+            "version": row["version"],
+            "chunk": number,
+            "source": row["source"],
+            "authority": row["authority"],
+            "status": row["status"],
+            "visa_types": json.loads(row["visa_types"] or "[]"),
+            "valid_from": to_rfc3339(row["valid_from"]),
+            "valid_to": to_rfc3339(row["valid_to"]),  # None means in force now
+            "heading_path": heading,
+            "parent_id": row["parent_id"],
+            "ordinal": row["ordinal"],
+            "parent_text": lead,
+            "text": text,  # the whole provision, on every window
+            "chunk_text": piece,  # the part this point was embedded from
+            "expand": expand,  # its subparagraphs carry the content
+            **freshness,
+        }
+        embedded = " ".join(
+            x for x in (f"{heading}." if heading else "", lead, piece, follow) if x
+        )
+        yield Chunk(row["provision_id"], row["version"], number, embedded, payload)
 
 
 def _batches(chunks: Iterator[Chunk], size: int) -> Iterator[list[Chunk]]:

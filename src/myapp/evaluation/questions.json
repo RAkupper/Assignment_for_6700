@@ -53,7 +53,8 @@
     "expect_sources": ["8 CFR 214.2(f)(5)(iv)"],
     "answer_has": ["\\b60\\b"],
     "origin": "#48.10",
-    "note": "Before the 2026 rule it was 60 days, in (f)(5)(iv). Same question as above on another date."
+    "note": "Before the 2026 rule it was 60 days, in (f)(5)(iv). Same question as above on another date. The card must show the 2023 heading; since the 2026 rule, (f)(5)(iv) is Annual vacation.",
+    "heading_has": ["Preparation for departure"]
   },
   {
     "id": "grace-period-all-visas",
@@ -134,7 +135,8 @@
     "expect_sources": ["8 CFR 214.2(f)(15)(i)"],
     "answer_has": ["not"],
     "answer_lacks": ["^\\W*yes\\b"],
-    "origin": "core"
+    "origin": "core",
+    "forbid_sources": ["8 CFR 214.2(f)(9)*"]
   },
   {
     "id": "m2-work",
@@ -144,7 +146,9 @@
     "expect_sources": ["8 CFR 214.2(m)(17)(i)"],
     "answer_has": ["not"],
     "answer_lacks": ["^\\W*yes\\b"],
-    "origin": "#46.2"
+    "origin": "#46.2",
+    "forbid_sources": ["8 CFR 214.2(m)(13)", "8 CFR 214.2(m)(14)*"],
+    "note": "The M-1 student's own work rules must not come back for an M-2 asker (#57, cause 4)."
   },
   {
     "id": "m2-school",
@@ -179,6 +183,16 @@
     "expect_sources": ["8 CFR 214.2(j)(1)(v)"],
     "answer_has": ["authoriz"],
     "origin": "#46.5"
+  },
+  {
+    "id": "j1-scholar-duration",
+    "kind": "answer",
+    "question": "How long can a J-1 research scholar stay in the program?",
+    "visa_type": "J-1",
+    "expect_sources": ["22 CFR 62.20(i)*"],
+    "answer_has": ["\\b5\\b|five"],
+    "origin": "#46.5",
+    "note": "In 22 CFR 62, which was not indexed before (#57, cause 2). The general limit is five years."
   },
   {
     "id": "f4-stem-opt",

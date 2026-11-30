@@ -19,8 +19,8 @@
       <p class="lede">Plain-English answers to questions about U.S. student visa rules, where every sentence cites the regulation it comes from. Open a citation to read the rule itself.</p>
       <ul class="about">
         <li><strong>For</strong> F, J and M students and the advisers who help them.</li>
-        <li><strong>Sources:</strong> 8 CFR 214 from eCFR, with every amendment since January 1, 2020. Other sources, such as the USCIS Policy Manual, are not covered yet.</li>
-        <li><strong>Privacy:</strong> we don't store your questions or the answers. Our logs record timing and status, never what you asked.</li>
+        <li><strong>Sources:</strong> 8 CFR 214 (nonimmigrant classes) and 22 CFR 62 (the J-1 Exchange Visitor Program) from eCFR, with every amendment since January 1, 2020<span id="freshness"></span>. Other sources, such as the USCIS Policy Manual, are not covered yet.</li>
+        <li><strong>Privacy:</strong> we don't store your questions or the answers. Our logs record timing and status, never what you asked. If you rate an answer, we keep only the rating.</li>
       </ul>
       <p class="notice"><strong>Not legal advice.</strong> Before a decision about work, travel or your status, confirm with your school's Designated School Official (DSO) or an immigration attorney.</p>
     </section>
@@ -31,7 +31,7 @@
           <textarea id="question" name="question" maxlength="1000" required rows="3" placeholder="How many hours can I work on campus?"></textarea>
           <div class="form-bottom">
             <div class="filters">
-              <label class="small-label" for="visa">Visa type<select id="visa" name="visa"><option value="F-1">F-1</option><option value="F-2">F-2</option><option value="J-1">J-1</option><option value="J-2">J-2</option><option value="M-1">M-1</option><option value="M-2">M-2</option><option value="">All visa types</option></select></label>
+              <label class="small-label" for="visa">Visa type<select id="visa" name="visa"><option value="F-1">F-1</option><option value="F-2">F-2</option><option value="J-1">J-1</option><option value="J-2">J-2</option><option value="M-1">M-1</option><option value="M-2">M-2</option><option value="">All student visas</option></select></label>
               <label class="small-label" for="as-of">Rules as of<input type="date" id="as-of" name="as_of" min="2020-01-01" aria-describedby="date-help"></label>
             </div>
             <button id="ask-button" class="primary" type="submit">Ask</button>
@@ -47,6 +47,9 @@
           <p class="eyebrow">YOUR ANSWER</p><h2 id="answer-heading">Here is what the sources say.</h2>
           <p id="answer-context" class="answer-context"></p><p id="answer-stale" class="answer-stale" hidden>You changed the question or a filter. Ask again to update this answer.</p>
           <p id="answer-note" class="hint"></p><div id="answer" class="answer-text"></div>
+          <div id="answer-check" class="answer-check" hidden></div>
+          <p id="answer-model" class="answer-model"></p>
+          <div id="feedback" class="feedback" hidden><span id="feedback-label">Was this answer helpful?</span><button type="button" data-vote="up" aria-label="Yes, helpful">👍</button><button type="button" data-vote="down" aria-label="No, not helpful">👎</button></div>
           <p class="answer-footnote">Each [number] opens the passage it comes from. Read the evidence before relying on the answer. This is not legal advice; confirm with your DSO or an immigration attorney.</p>
         </article>
         <aside class="evidence-panel" aria-label="Retrieved evidence"><div class="evidence-heading"><h2>Supporting evidence</h2><span id="source-count"></span></div><div id="sources"></div></aside>

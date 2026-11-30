@@ -12,6 +12,11 @@ const visaSelect = document.getElementById("visa");
 const dateInput = document.getElementById("as-of");
 const answerContext = document.getElementById("answer-context");
 const answerStale = document.getElementById("answer-stale");
+const answerCheck = document.getElementById("answer-check");
+const answerModel = document.getElementById("answer-model");
+const feedback = document.getElementById("feedback");
+const feedbackLabel = document.getElementById("feedback-label");
+let answerRequestId = null; // the X-Request-ID a vote refers to
 
 const ASK_LIMIT_MS = 210000; // past Caddy's 200 s, so the proxy's answer arrives first
 
@@ -55,7 +60,8 @@ async function readResponse(response) {
 async function checkReadiness() {
   readiness.disabled = true;
   try {
-    await readResponse(await fetch("/ready", { signal: AbortSignal.timeout(20000) }));
+    const body = await readResponse(await fetch("/ready", { signal: AbortSignal.timeout(20000) }));
+    showFreshness(body);
     readiness.textContent = "● Service ready";
     readiness.dataset.ready = "true";
     readiness.title = "Model and retrieval dependencies passed readiness checks. Click to refresh.";
@@ -66,6 +72,18 @@ async function checkReadiness() {
   } finally {
     readiness.disabled = false;
   }
+}
+
+function longDate(iso) {
+  return new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+}
+
+function showFreshness(body) {
+  // How current the regulations are (#48.4): newest amendment indexed, last check of eCFR.
+  if (!body.data_as_of) return;
+  let text = `; the latest amendment included is from ${longDate(body.data_as_of)}`;
+  if (body.checked_on) text += ` (eCFR last checked ${longDate(body.checked_on)})`;
+  document.getElementById("freshness").textContent = text;
 }
 
 function element(tag, className, text) {
@@ -134,9 +152,66 @@ function renderSources(sources) {
     details.append(element("summary", "", "Read evidence"));
     if (source.parent_text) details.append(element("p", "parent-text", source.parent_text));
     details.append(element("p", "source-text", source.text));
+    for (const child of source.children ?? []) { // the subparagraphs a "...:" passage leads into
+      const paragraph = element("p", "child-text");
+      paragraph.append(element("span", "child-label", `${child.label} `), document.createTextNode(child.text));
+      details.append(paragraph);
+    }
     card.append(details);
     sourcesPanel.append(card);
   });
+}
+
+const MODEL_NAMES = [ // which model wrote the answer, in words
+  [/14B/i, "Qwen2.5-14B on the course's GPU server"],
+  [/1\.5B/i, "Qwen2.5-1.5B on this app's server"],
+];
+
+function renderCheck(check) {
+  // The code's check of each sentence against its sources (#57, cause 4).
+  answerCheck.replaceChildren();
+  answerCheck.hidden = !check || !check.sentences;
+  if (answerCheck.hidden) return;
+  const problems = check.checks.filter(c => c.problem);
+  answerCheck.className = problems.length ? "answer-check" : "answer-check ok";
+  if (!problems.length) {
+    answerCheck.textContent = `✓ Checked: every sentence cites a listed source, and every number in it appears in that source.`;
+    return;
+  }
+  answerCheck.append(element("strong", "", `⚠ Check ${problems.length} of ${check.sentences} sentences against the evidence:`));
+  const list = element("ul");
+  const reasons = { no_source: "no source number", unknown_source: "cites a source that isn't listed" };
+  const quote = text => (text.length > 90 ? `${text.slice(0, 87).trimEnd()}…` : text);
+  for (const p of problems) list.append(element("li", "", `"${quote(p.text)}" (${p.detail || reasons[p.problem]})`));
+  answerCheck.append(list);
+}
+
+function renderModel(name) {
+  const known = MODEL_NAMES.find(([pattern]) => pattern.test(name ?? ""));
+  answerModel.textContent = name ? `Written by ${known ? known[1] : name}.` : "";
+}
+
+async function vote(button) {
+  if (!answerRequestId) return;
+  for (const b of feedback.querySelectorAll("button")) { b.disabled = true; b.setAttribute("aria-pressed", String(b === button)); }
+  try {
+    await readResponse(await fetch("/feedback", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ request_id: answerRequestId, vote: button.dataset.vote }),
+      signal: AbortSignal.timeout(10000),
+    }));
+    feedbackLabel.textContent = "Thanks. Your rating helps us find wrong answers.";
+  } catch (failure) {
+    feedbackLabel.textContent = `Your rating was not sent: ${describeFailure(failure)}`;
+    for (const b of feedback.querySelectorAll("button")) b.disabled = false;
+  }
+}
+
+function resetFeedback(requestId, show) {
+  answerRequestId = requestId;
+  feedback.hidden = !show || !requestId;
+  feedbackLabel.textContent = "Was this answer helpful?";
+  for (const b of feedback.querySelectorAll("button")) { b.disabled = false; b.setAttribute("aria-pressed", "false"); }
 }
 
 function today() {
@@ -144,7 +219,7 @@ function today() {
 }
 
 function describeRequest(payload) {
-  const visa = payload.visa_type ?? "all visa types";
+  const visa = payload.visa_type ?? "all student visas";
   const when = payload.as_of ? `rules as of ${payload.as_of}` : "rules in force today";
   return `For: "${payload.question}" · ${visa} · ${when}`;
 }
@@ -181,12 +256,16 @@ async function ask({ remember = true } = {}) {
   }
   const stopTimer = startTimer();
   try {
-    const body = await readResponse(await fetch("/ask", {
+    const response = await fetch("/ask", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload), signal: AbortSignal.timeout(ASK_LIMIT_MS),
-    }));
+    });
+    const body = await readResponse(response);
     renderSources(body.sources);
     renderAnswer(body.answer, body.sources.length);
+    renderCheck(body.check);
+    renderModel(body.model);
+    resetFeedback(response.headers.get("X-Request-ID"), body.status !== "model_unavailable");
     const headings = {
       answered: "Here is what the sources say.",
       model_unavailable: "No written answer right now.",
@@ -249,5 +328,6 @@ document.querySelectorAll("[data-question]").forEach(button => button.addEventLi
 dateInput.max = today();
 window.addEventListener("popstate", event => restore(event.state));
 readiness.addEventListener("click", checkReadiness);
+feedback.querySelectorAll("button").forEach(button => button.addEventListener("click", () => vote(button)));
 checkReadiness();
 restore(history.state);

@@ -170,3 +170,31 @@ def test_cli_runs_cases_and_saves_results(
     assert "[1/1] pass oncampus-hours" in capsys.readouterr().out
     saved = json.loads(out.read_text())["results"]
     assert Result.model_validate(saved[0]).passed
+
+
+def test_a_historical_case_fails_with_todays_heading() -> None:
+    from myapp.evaluation.scoring import Case, score
+
+    case = Case(
+        id="grace-2023",
+        kind="answer",
+        question="q",
+        expect_sources=["8 CFR 214.2(f)(5)(iv)"],
+        heading_has=["Preparation for departure"],
+        origin="#48.10",
+    )
+
+    def body(heading: str) -> dict[str, object]:
+        source = {"provision_id": "8 CFR 214.2(f)(5)(iv)", "heading_path": heading}
+        check = {"sentences": 2, "supported": 1}
+        return {
+            "status": "answered",
+            "answer": "a",
+            "sources": [source],
+            "check": check,
+        }
+
+    assert score(case, 200, body("(iv) Preparation for departure"), 1.0).passed
+    wrong = score(case, 200, body("(iv) Annual vacation"), 1.0)
+    assert not wrong.passed and not wrong.heading_ok
+    assert (wrong.sentences, wrong.supported) == (2, 1)

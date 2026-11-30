@@ -174,10 +174,25 @@ def test_reserved_range_right_after_a_heading() -> None:
 
 def test_visa_types_follow_citation_rules() -> None:
     got = parsed(*[f"({c}) Para {c}." for c in "abcdefghij"], "(1) J one.")
-    assert got["8 CFR 214.2(f)"].visa_types == ("F-1", "F-2")
-    assert got["8 CFR 214.2(j)(1)"].visa_types_rule == "8 CFR 214.2(j)"
+    assert got["8 CFR 214.2(f)"].visa_types == ("F-1",)
+    assert got["8 CFR 214.2(j)(1)"].visa_types_rule == "8 CFR 214.2(j) student"
     assert got["8 CFR 214.2(h)"].visa_types == ("H",)
     assert got["8 CFR 214.2(i)"].visa_types == ("I",)
+
+
+def test_family_rules_are_tagged_for_the_dependent_too() -> None:
+    got = parsed(
+        *[f"({c}) Para {c}." for c in "abcdefghijkl"],
+        "(m) <I>Vocational students</I>—(1) <I>Employment.</I> An M-1 may work.",
+        "(2) <I>Spouse and children of M-1 student.</I> They may not work.",
+        "(i) Text under the family heading.",
+        "(3) <I>Other.</I> An M-2 child may attend school.",
+    )
+    assert got["8 CFR 214.2(m)(1)"].visa_types == ("M-1",)  # the student only
+    assert got["8 CFR 214.2(m)(2)"].visa_types == ("M-1", "M-2")  # its heading
+    assert got["8 CFR 214.2(m)(2)(i)"].visa_types == ("M-1", "M-2")  # inherited
+    assert got["8 CFR 214.2(m)(3)"].visa_types == ("M-1", "M-2")  # its text
+    assert got["8 CFR 214.2(m)(2)"].visa_types_rule == "8 CFR 214.2(m) family"
 
 
 def test_section_rules_do_not_leak_into_longer_numbers() -> None:
@@ -221,7 +236,8 @@ def test_real_citations_land_where_they_should(real: tuple[str, bytes]) -> None:
     _, body = real
     got = {p.provision_id: p for p in with_text(parse_part(body, "8"))}
     assert "F-1 student" in got["8 CFR 214.2(f)(5)(i)"].text
-    assert got["8 CFR 214.2(f)(9)(i)"].visa_types == ("F-1", "F-2")
+    assert got["8 CFR 214.2(f)(9)(i)"].visa_types == ("F-1",)  # not about family
+    assert got["8 CFR 214.2(f)(15)(i)"].visa_types == ("F-1", "F-2")
     assert "8 CFR 214.2(i)" in {p.parent_id for p in got.values()} | set(got)
     assert "101(a)(15)(F)(i): F-1" in got["8 CFR 214.1(a)(2)"].text
 

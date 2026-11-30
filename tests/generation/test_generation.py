@@ -25,6 +25,7 @@ from myapp.generation.service import (
     GenerationService,
     GenerationSettings,
     _evidence,
+    excerpt,
     visa_notes,
 )
 from myapp.model_client import (
@@ -35,7 +36,7 @@ from myapp.model_client import (
 )
 from myapp.observability import setup_logging
 from myapp.vectordb.loader import build, point_id
-from myapp.vectordb.search import Hit, Searcher, SearchSettings
+from myapp.vectordb.search import Hit, Searcher, SearchSettings, SubParagraph
 from tests.fakes import FakeModelClient
 from tests.vectordb.conftest import FakeEncoder, make_catalog
 
@@ -230,7 +231,7 @@ def test_model_reads_an_excerpt_but_the_user_gets_the_full_passage(
     result = generation.ask(QuestionRequest(question="Form I-983", k=1), model)
     full = result.sources[0].text
     assert len(full) > 20  # #47.3: the page shows the whole passage
-    assert f"Text: {full[:20]} [excerpt truncated]" in model.prompts[0]
+    assert f"Text: {full[:20]}\n[excerpt truncated]" in model.prompts[0]
 
 
 @pytest.mark.parametrize(
@@ -402,7 +403,11 @@ def test_ready_accepts_loaded_index_without_running_inference(
         generation.searcher.encoder, "embed_query", unexpected_inference
     )
     client, model = ready_api
-    assert client.get("/ready").json() == {"status": "ready"}
+    assert client.get("/ready").json() == {
+        "status": "ready",
+        "data_as_of": None,  # the fixture catalog has no eCFR snapshot dates
+        "checked_on": None,
+    }
     assert model.pings == 1
     assert model.prompts == []
 
@@ -766,3 +771,60 @@ def test_why_a_question_was_refused_is_in_the_422(
     client, _ = api
     detail = client.post("/ask", json={"question": "?"}).json()["detail"]
     assert "at least one word" in detail[0]["msg"]
+
+
+def test_each_answer_says_how_its_sentences_check_out(
+    api: tuple[TestClient, FakeModelClient],
+) -> None:
+    client, _ = api
+    body = client.post("/ask", json={"question": "Form I-983", "k": 1}).json()
+    assert body["check"] == {
+        "sentences": 1,
+        "supported": 1,
+        "checks": [
+            {
+                "text": "Fixture answer [1].",
+                "sources": [1],
+                "problem": None,
+                "detail": "",
+            }
+        ],
+    }
+    assert body["model"] is None  # a fake client has no model name
+
+
+def _long_hit(text: str, matched: str, children: list[str]) -> Hit:
+    return Hit(
+        provision_id="8 CFR 214.2(f)(10)",
+        score=1.0,
+        relevance=1.0,
+        heading_path="(10) Practical training",
+        parent_text="",
+        text=text,
+        source="ecfr",
+        authority="regulation",
+        status="in_force",
+        visa_types=["F-1"],
+        valid_from=None,
+        valid_to=None,
+        matched_text=matched,
+        children=[
+            SubParagraph(provision_id=f"c{i}", label=f"({i})", text=t)
+            for i, t in enumerate(children)
+        ],
+    )
+
+
+def test_the_excerpt_is_cut_around_the_part_that_matched() -> None:
+    text = "start " * 300 + "TWELVE MONTHS of training. " + "end " * 300
+    cut, truncated = excerpt(_long_hit(text, "TWELVE MONTHS of training.", []), 400)
+    assert "TWELVE MONTHS" in cut.text and cut.text.startswith("... ")
+    assert truncated and len(cut.text) <= 404
+
+
+def test_subparagraphs_reach_the_prompt_within_the_budget() -> None:
+    hit = _long_hit("Two types are:", "", ["Curricular.", "Optional." * 50])
+    cut, truncated = excerpt(hit, 60)
+    block = _evidence(1, cut, truncated)
+    assert "Subparagraphs:\n(0): Curricular.\n(1): Optional." in block
+    assert block.endswith("[excerpt truncated]")

@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from myapp.generation.citations import CitationCheck
 from myapp.ingest.schema import SourceName, VisaType
 from myapp.vectordb.search import Hit
 
@@ -50,3 +51,5 @@ class Answer(BaseModel):
     status: Literal["answered", "insufficient_evidence", "model_unavailable"] = (
         "answered"  # model_unavailable: the passages only, no generated answer
     )
+    model: str | None = None  # which model wrote the answer, when one did
+    check: CitationCheck | None = None  # each sentence checked against its sources

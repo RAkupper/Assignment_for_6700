@@ -36,3 +36,23 @@ def test_page_says_it_is_not_legal_advice_and_what_it_keeps() -> None:
     assert "Not legal advice" in page
     assert "we don't store your questions" in page
     assert ">Ask</button>" in page
+
+
+def test_a_vote_is_counted_and_nothing_else_is_kept() -> None:
+    from prometheus_client import REGISTRY
+
+    client = TestClient(app)
+    before = (
+        REGISTRY.get_sample_value("app_answer_feedback_total", {"vote": "down"}) or 0
+    )
+    response = client.post("/feedback", json={"request_id": "abc-123", "vote": "down"})
+    assert response.status_code == 204
+    after = REGISTRY.get_sample_value("app_answer_feedback_total", {"vote": "down"})
+    assert after == before + 1
+    bad = [
+        {"request_id": "abc", "vote": "maybe"},
+        {"request_id": "has space", "vote": "up"},
+        {"request_id": "abc", "vote": "up", "question": "kept?"},
+    ]
+    for body in bad:
+        assert client.post("/feedback", json=body).status_code == 422

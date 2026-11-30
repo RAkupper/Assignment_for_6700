@@ -98,9 +98,9 @@ in `visa_types_rule` so a wrong tag can be traced.
 
 | Citation | Visa types |
 |---|---|
-| 8 CFR 214.2(f) | F-1, F-2 |
-| 8 CFR 214.2(j), 22 CFR 62 | J-1, J-2 |
-| 8 CFR 214.2(m) | M-1, M-2 |
+| 8 CFR 214.2(f) | F-1; F-1, F-2 when about family* |
+| 8 CFR 214.2(j), 22 CFR 62 | J-1; J-1, J-2 when about family* |
+| 8 CFR 214.2(m) | M-1; M-1, M-2 when about family* |
 | 8 CFR 214.3, 214.4, 214.12 (school certification) | F-1, F-2, M-1, M-2 |
 | 8 CFR 214.13 (SEVIS fee) | F-1, J-1, M-1 |
 | Other lettered paragraphs of 8 CFR 214.2 | their class: (a) A, (b) B, (c) C, (d) D, (e) E, (g) G, (h) H, (i) I, (k) K, (l) L, (n) N, (o) O, (p) P, (q) Q, (r) R, (s) NATO, (t) S, (v) V, (w) CW |
@@ -109,6 +109,13 @@ in `visa_types_rule` so a wrong tag can be traced.
 | 8 CFR 214.14, 214.15 | U, V |
 | Policy Manual Vol. 2 Part F | by chapter heading |
 | anything else (e.g. 8 CFR 214.1) | empty, meaning applies to all |
+
+\* A paragraph is about family when its heading path or text names a spouse, a
+child, dependents or the -2 class (`visa_types_rule` ends in `family`; otherwise
+`student`). Before 0.9.0 every F, J and M paragraph carried both classes, so an
+M-2 asker got the M-1 student's work rules (#46.2). Headings and visa tags are
+stored on each version (`provision_versions`, migration 0003), so a historical
+question gets the heading and tags of that date.
 
 Every other visa class is tagged so that a student's filtered search excludes rules
 for, say, H-1B workers, while an unfiltered search still sees everything. The

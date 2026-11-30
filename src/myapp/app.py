@@ -32,9 +32,11 @@ from myapp.observability import (
     ANSWERS,
     ASK_SLO_EVENTS,
     ASK_SLO_SECONDS,
+    FEEDBACK,
     REQUEST_ID_HEADER,
     REQUEST_SECONDS,
     REQUESTS,
+    VALID_REQUEST_ID,
     new_request_id,
     request_id,
     route_label,
@@ -237,6 +239,10 @@ class ReadyResponse(BaseModel):
     """All dependencies for the enabled API features passed their probes."""
 
     status: Literal["ready"]
+    # How current the regulations are (#48.4): the newest eCFR amendment in the
+    # index and the day eCFR was last checked for new ones.
+    data_as_of: str | None = None
+    checked_on: str | None = None
 
 
 @app.get(
@@ -258,11 +264,12 @@ def ready(
     performing embeddings. Failures preserve the existing 502/503/504 mapping.
     """
     model.ping()
+    freshness: dict[str, str | None] = {}
     if generation_settings.enabled:
         if isinstance(model, EchoModelClient):
             raise ModelUnavailableError("generation requires a real model backend")
-        get_generation_service(request).check_ready()
-    return ReadyResponse(status="ready")
+        freshness = get_generation_service(request).check_ready() or {}
+    return ReadyResponse(status="ready", **freshness)
 
 
 class GenerateRequest(BaseModel):
@@ -350,6 +357,41 @@ def ask(
     answer = generation.ask(body, model)
     request.state.answer_status = answer.status  # read by observe for the metrics
     return answer
+
+
+feedbacks = SlidingWindowLimiter()
+
+
+def limit_feedback(request: Request) -> None:
+    """Apply the per-client /feedback rate limit (the /retrieve one)."""
+    _enforce(feedbacks, request, settings.rate_limit_retrieve_per_minute)
+
+
+class FeedbackRequest(BaseModel):
+    """A thumbs up or down on one answer, named by its X-Request-ID."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: str = Field(pattern=f"^{VALID_REQUEST_ID.pattern}$")
+    vote: Literal["up", "down"]
+
+
+@app.post(
+    "/feedback",
+    status_code=204,
+    dependencies=[Depends(limit_feedback)],
+    responses={429: {"model": ErrorResponse}},
+)
+def feedback(body: FeedbackRequest) -> Response:
+    """Count a vote on an answer (#48.7, #57 cause 6).
+
+    Nothing about the question or the answer is stored: the vote goes to the
+    ``app_answer_feedback_total`` metric and one log line with the answer's request
+    ID, which leads to that request's retrieval and model log lines.
+    """
+    FEEDBACK.labels(body.vote).inc()
+    logger.bind(vote=body.vote, answer_request_id=body.request_id).info("feedback")
+    return Response(status_code=204)
 
 
 admin_key = APIKeyHeader(name="X-Admin-Key", auto_error=False)

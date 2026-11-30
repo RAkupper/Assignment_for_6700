@@ -74,6 +74,17 @@ VISA_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (  # docs/ingestion.md
 )
 
 
+# In these rules a paragraph is about the student unless it names the family: then
+# it is tagged for both, so a dependent's search gets only the rules about them.
+FAMILY_RULES = {
+    "8 CFR 214.2(f)": "F-2",
+    "8 CFR 214.2(j)": "J-2",
+    "8 CFR 214.2(m)": "M-2",
+    "22 CFR 62": "J-2",
+}
+FAMILY = re.compile(r"\b(?:spouses?|child|children|dependents?|[FJM]-2)\b", re.I)
+
+
 @dataclass
 class Provision:
     """One citable unit, a section or a paragraph, with its heading and visa tags."""
@@ -295,7 +306,25 @@ def parse_part(xml: bytes, title: str) -> ParseReport:
     report = ParseReport([], [], [])
     for section in ET.fromstring(xml).iter("DIV8"):
         _parse_section(section, title, report)
+    for p in report.provisions:
+        _principal_or_family(p)
     return report
+
+
+def _principal_or_family(p: Provision) -> None:
+    """Narrow F, J or M tags to the student unless the paragraph is about family.
+
+    A paragraph is about family when its heading path or its text names a spouse,
+    a child, dependents or the -2 class (#57, cause 4).
+    """
+    dependent = FAMILY_RULES.get(p.visa_types_rule)
+    if dependent is None:
+        return
+    if FAMILY.search(p.heading_path) or FAMILY.search(p.text):
+        p.visa_types_rule = f"{p.visa_types_rule} family"
+    else:
+        p.visa_types = tuple(v for v in p.visa_types if v != dependent)
+        p.visa_types_rule = f"{p.visa_types_rule} student"
 
 
 def _parse_section(section: ET.Element, title: str, report: ParseReport) -> None:

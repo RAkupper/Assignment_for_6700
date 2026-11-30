@@ -425,6 +425,38 @@ The collection comes back as `provisions_v1` because the drill's Qdrant was empt
 restore always loads into the next free version and moves the alias there. The last
 command removes the drill's volumes and leaves the live stack untouched.
 
+## Rebuild the index for 0.9.0
+
+0.9.0 versions headings and visa tags with the text and adds 22 CFR 62, so the
+catalog is re-parsed and a new collection is built once. The app keeps answering
+from the old collection until the alias moves, so there is no downtime. About 40
+minutes on TEAM02, almost all of it the loader.
+
+```bash
+SKIP_EVAL=1 scripts/deploy.sh v0.9.0   # migrates the catalog to schema 3
+docker compose run --rm jobs python -m myapp.ingest parse --rebuild --part "8 CFR 214"
+docker compose run --rm jobs python -m myapp.ingest fetch --part "8 CFR 214"
+docker compose run --rm jobs python -m myapp.ingest fetch --part "22 CFR 62"
+docker compose run --rm jobs python -m myapp.ingest parse --part "8 CFR 214"
+docker compose run --rm jobs python -m myapp.ingest parse --part "22 CFR 62"
+docker compose run --rm jobs python -m myapp.vectordb.loader --activate
+scripts/deploy.sh v0.9.0               # again, now with the evaluation set
+```
+
+`parse --rebuild` backs the catalog up to `/data/backups` first, then reapplies every
+stored snapshot; on the copy taken from TEAM02 on Nov 30 it reported `64 snapshots,
+3404 added, 797 modified, 583 removed` (4,201 versions, up from 3,882, because a
+changed heading is now a new version). The 22 CFR 62 fetch stored 10 snapshots and
+its parse added 1,049 provisions. The loader ends with `loaded 5489 points into
+provisions_v<N>` and moves the alias. To go back, point the alias at the previous
+collection with `python -m myapp.vectordb.collection activate provisions_v<N-1>`.
+
+To answer from the class Qwen 14B when it is up, add
+`LLM_PRIMARY_BASE_URL=http://10.1.82.181:8000/v1` to `.env` and run
+`docker compose up -d app`. Check it with `curl -s -m 5 http://10.1.82.181:8000/v1/models`;
+while it does not answer, the app uses the local model and logs
+`... failed, answering with qwen2.5-1.5b-instruct for the next 60 s`.
+
 ## Fresh install
 
 For a new instance, or TEAM02 from nothing. About 35 minutes, most of it loading the
@@ -453,8 +485,8 @@ search index.
 
    ```bash
    docker compose run --rm jobs python -m myapp.ingest.catalog migrate
-   docker compose run --rm jobs python -m myapp.ingest fetch --part "8 CFR 214"
-   docker compose run --rm jobs python -m myapp.ingest parse --part "8 CFR 214"
+   docker compose run --rm jobs python -m myapp.ingest fetch
+   docker compose run --rm jobs python -m myapp.ingest parse
    docker compose run --rm jobs python -m myapp.vectordb.loader --activate
    docker compose run --rm jobs python -m myapp.vectordb.collection status
    ```
@@ -466,7 +498,8 @@ search index.
    Compose first says `pull access denied for assignment_for_6700-app`, which is
    expected.
    The loader prints progress such as `upserted 128 points (1664 total)`. The last
-   command should show the alias on a collection with 3,882 points:
+   command should show the alias on a collection with 5,489 points (3,882 before
+   0.9.0, which added 22 CFR 62 and indexes long provisions in windows):
 
    ```text
    alias provisions -> provisions_v1

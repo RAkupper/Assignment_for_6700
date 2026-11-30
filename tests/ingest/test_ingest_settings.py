@@ -14,7 +14,7 @@ def no_dotenv(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 def test_defaults_cover_baseline_parts() -> None:
     settings = IngestSettings()
-    assert settings.ecfr_parts == ["8 CFR 214", "8 CFR 274a", "22 CFR 41", "22 CFR 62"]
+    assert settings.ecfr_parts == ["8 CFR 214", "22 CFR 62"]
     assert settings.data_dir == Path("data")
 
 

@@ -177,3 +177,41 @@ def test_rebuild_reapplies_everything_from_raw(
     assert con.execute("SELECT count(*) FROM fetches").fetchone()[0] == 2  # raw kept
     assert run(con, tmp_path).snapshots == 2
     assert versions(con, "8 CFR 214.2(a)") == before
+
+
+def labels(con: sqlite3.Connection, pid: str) -> list[tuple[object, ...]]:
+    rows = con.execute(
+        "SELECT version, heading_path, visa_types FROM provision_versions "
+        "WHERE provision_id = ? ORDER BY version",
+        (pid,),
+    )
+    return [tuple(r) for r in rows]
+
+
+def test_a_new_heading_is_a_new_version_and_the_old_keeps_its_own(
+    con: sqlite3.Connection, tmp_path: Path
+) -> None:
+    # #48.10: a renumbering moved "Annual vacation" onto (f)(5)(iv) in 2026.
+    snapshot(con, tmp_path, BASELINE, xml("(a) <I>Departure.</I> Same text."))
+    snapshot(con, tmp_path, "2026-09-15", xml("(a) <I>Vacation.</I> Same text."))
+    run(con, tmp_path)
+    assert labels(con, "8 CFR 214.2(a)") == [
+        (1, "214.2 Rules. > (a) Departure", '["A"]'),
+        (2, "214.2 Rules. > (a) Vacation", '["A"]'),
+    ]
+    assert [v[1:3] for v in versions(con, "8 CFR 214.2(a)")] == [
+        (None, "2026-09-15"),
+        ("2026-09-15", None),
+    ]
+
+
+def test_versions_from_before_labels_are_filled_in_not_duplicated(
+    con: sqlite3.Connection, tmp_path: Path
+) -> None:
+    snapshot(con, tmp_path, BASELINE, xml("(a) A."))
+    run(con, tmp_path)
+    con.execute("UPDATE provision_versions SET heading_path = NULL, visa_types = NULL")
+    con.commit()  # as an older parser left them
+    snapshot(con, tmp_path, "2024-05-01", xml("(a) A.", "(b) B."))
+    run(con, tmp_path)
+    assert labels(con, "8 CFR 214.2(a)") == [(1, "214.2 Rules. > (a)", '["A"]')]

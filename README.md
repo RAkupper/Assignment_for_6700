@@ -15,15 +15,20 @@ instance is running).
 
 ## How it works
 
-1. **Ingestion** downloads 8 CFR 214 from the eCFR with its full amendment history
-   since 2020 and stores each paragraph as a versioned provision in a SQLite catalog
-   (3,882 provision versions).
+1. **Ingestion** downloads 8 CFR 214 (nonimmigrant classes) and 22 CFR 62 (the J-1
+   Exchange Visitor Program) from the eCFR with their full amendment history since
+   2020, and stores each paragraph as a versioned provision in a SQLite catalog, its
+   heading and visa tags versioned with its text (5,287 provision versions).
 2. **Indexing** embeds every provision with BGE (dense) and BM25 (sparse) into Qdrant,
-   with the visa classes, authority, status and dates it is in force as filters.
+   long ones in overlapping windows, with the visa classes, authority, status and
+   dates it is in force as filters.
 3. **Retrieval** runs both searches, fuses them, and reranks the top 20 with a
-   cross-encoder. A question with nothing relevant enough is declined here.
-4. **Generation** sends the numbered passages to Qwen2.5-1.5B-Instruct on llama.cpp,
-   which writes 2 to 4 sentences, each ending with the number of its source.
+   cross-encoder. A question with nothing relevant enough is declined here. A passage
+   that ends in a colon comes back with the subparagraphs it introduces.
+4. **Generation** sends the numbered passages to the class Qwen2.5-14B when it is up,
+   and otherwise to Qwen2.5-1.5B-Instruct on llama.cpp, which writes 2 to 4
+   sentences, each ending with the number of its source. Code then checks every
+   sentence against the passage it cites, and the page shows what failed.
 
 Everything runs on one Jetstream2 CPU instance with Docker Compose, behind Caddy for
 HTTPS. Releases are container images pinned by digest and deployed with
@@ -659,6 +664,10 @@ anywhere.
 | `LLM_TEMPERATURE` | `0.0` | Between 0 and 2. |
 | `LLM_DEVICE` | `cpu` | `cpu`, `cuda` or `auto`. Checked but not used: the CPU llama.cpp container ignores it. |
 | `LLM_CACHE_DIR` | `/models` | Checked but not used: compose.yml sets llama.cpp's cache with `LLAMA_CACHE=/models`. |
+| `LLM_PRIMARY_BASE_URL` | unset | A bigger model tried first, such as the class Qwen 14B (`http://10.1.82.181:8000/v1`, reachable from Jetstream2 only). Unset: only the model above. |
+| `LLM_PRIMARY_MODEL` | `Qwen/Qwen2.5-14B-Instruct-AWQ` | The primary's model name. |
+| `LLM_PRIMARY_TIMEOUT_S` / `LLM_PRIMARY_CONNECT_TIMEOUT_S` | `60` / `2` | Its limits; it is not retried, the fallback answers instead. |
+| `LLM_PRIMARY_COOLDOWN_S` | `60` | After a failure, requests skip the primary for this long. |
 
 Those are the code defaults. Under Compose they're set for the llama.cpp container
 (`LLM_PROVIDER=openai`, `LLM_BASE_URL=http://llm:8080/v1`,
@@ -701,10 +710,12 @@ Changing the model is a setting change plus a rebuild into a new collection vers
 | `SEARCH_RERANK_MODEL` | `Xenova/ms-marco-MiniLM-L-6-v2` | Cross-encoder (fastembed, ONNX, about 80 MB) that reorders the candidates. Empty turns reranking off. |
 | `SEARCH_RERANK_CANDIDATES` | `20` | Fused candidates the reranker reads (1 to 100). Each costs CPU: 20 add about 3 s per question on 2 CPUs. |
 | `SEARCH_MIN_RERANK` | `-1.0` | Drop hits the reranker scores below this (-20 to 20). Tuned on the test set: vague and off-topic questions scored -1.8 or lower. |
+| `SEARCH_ALL_MEANS_STUDENTS` | `true` | With no visa type, search F, J and M rules plus untagged sections, not the other classes in 8 CFR 214. |
+| `SEARCH_EXPAND_CHARS` | `3000` | How much of the subparagraphs to return with a hit that ends in a colon; 0 turns it off. |
 
 The Qdrant payload indexes follow the handoff contract in `docs/ingestion.md`:
-`provision_id`, `source`, `authority`, `status`, `visa_types` (keyword) and
-`valid_from`, `valid_to` (datetime). "In force now" is the filter `valid_to` is
+`provision_id`, `parent_id`, `source`, `authority`, `status`, `visa_types` (keyword)
+and `valid_from`, `valid_to` (datetime). "In force now" is the filter `valid_to` is
 null.
 
 ### Run against a local model

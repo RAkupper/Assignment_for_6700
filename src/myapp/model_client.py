@@ -1,6 +1,7 @@
 """Model client interface shared by the service and its tests."""
 
 import random
+import threading
 import time
 from collections.abc import Callable
 from typing import Any, Protocol, runtime_checkable
@@ -9,7 +10,12 @@ import httpx2
 from loguru import logger
 
 from myapp.config import ModelSettings, Settings
-from myapp.observability import ANSWER_TOKENS, MODEL_FAILURES, MODEL_SECONDS
+from myapp.observability import (
+    ANSWER_TOKENS,
+    MODEL_FAILURES,
+    MODEL_FALLBACKS,
+    MODEL_SECONDS,
+)
 
 
 @runtime_checkable
@@ -253,6 +259,82 @@ class OpenAICompatibleClient:
         self._http.close()
 
 
+class FallbackModelClient:
+    """Try a primary model first and answer with the fallback when it fails.
+
+    The primary (the class Qwen 14B) is optional and often down, so after a
+    failure it is skipped for ``cooldown_s`` and requests go straight to the
+    fallback instead of each waiting for the primary to fail again.
+    """
+
+    def __init__(
+        self,
+        primary: ModelClient,
+        fallback: ModelClient,
+        cooldown_s: float,
+        names: tuple[str, str] = ("primary", "fallback"),
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        """Use ``primary`` until it fails, then ``fallback`` for ``cooldown_s``."""
+        self.primary = primary
+        self.fallback = fallback
+        self.cooldown_s = cooldown_s
+        self.names = names
+        self._clock = clock
+        self._down_until = float("-inf")
+        self._answered = threading.local()  # per request: each runs in its own thread
+
+    def generate(self, prompt: str) -> str:
+        """Answer with the primary if it is up, else with the fallback.
+
+        Raises:
+            ModelClientError: the fallback failed too.
+        """
+        if self._clock() >= self._down_until:
+            try:
+                text = self.primary.generate(prompt)
+            except ModelClientError as exc:
+                self._down_until = self._clock() + self.cooldown_s
+                MODEL_FALLBACKS.inc()
+                logger.warning(
+                    "{} failed, answering with {} for the next {:.0f} s: {}",
+                    self.names[0],
+                    self.names[1],
+                    self.cooldown_s,
+                    exc,
+                )
+            else:
+                self._answered.name = self.names[0]
+                return text
+        else:
+            MODEL_FALLBACKS.inc()
+        text = self.fallback.generate(prompt)
+        self._answered.name = self.names[1]
+        return text
+
+    def answered_by(self) -> str | None:
+        """The model that gave this thread's last answer."""
+        return getattr(self._answered, "name", None)
+
+    def ping(self) -> None:
+        """Ready when the fallback is: the primary is optional."""
+        self.fallback.ping()
+
+    def close(self) -> None:
+        """Close both clients."""
+        self.primary.close()
+        self.fallback.close()
+
+
+def answered_by(client: ModelClient) -> str | None:
+    """The name of the model that answered the calling thread's last prompt."""
+    if isinstance(client, FallbackModelClient):
+        return client.answered_by()
+    if isinstance(client, OpenAICompatibleClient):
+        return client.settings.model
+    return None
+
+
 def build_model_client(settings: Settings) -> ModelClient:
     """Build the model client the service uses, from settings.
 
@@ -262,9 +344,27 @@ def build_model_client(settings: Settings) -> ModelClient:
     Returns:
         ModelClient: the client created once at startup.
     """
-    if settings.llm.provider == "openai":
-        return OpenAICompatibleClient(settings.llm)
-    return EchoModelClient()
+    llm = settings.llm
+    if llm.provider != "openai":
+        return EchoModelClient()
+    local = OpenAICompatibleClient(llm)
+    if llm.primary_base_url is None:
+        return local
+    primary = OpenAICompatibleClient(
+        llm.model_copy(
+            update={
+                "base_url": llm.primary_base_url,
+                "model": llm.primary_model,
+                "api_key": None,
+                "timeout_s": llm.primary_timeout_s,
+                "connect_timeout_s": llm.primary_connect_timeout_s,
+                "max_retries": 0,  # a failure goes to the fallback, not a retry
+            }
+        )
+    )
+    return FallbackModelClient(
+        primary, local, llm.primary_cooldown_s, names=(llm.primary_model, llm.model)
+    )
 
 
 def _failure_kind(exc: ModelClientError) -> str:

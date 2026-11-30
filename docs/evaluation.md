@@ -91,6 +91,37 @@ Still failing in v0.4.0, and why:
 
 In v0.4.0 no answer had inline `[n]` citations; 0.5.0 fixed that (19 of 20).
 
+### 0.9.0, before deploying
+
+Measured on a laptop on Nov 30 against the catalog copied from TEAM02, re-parsed
+with 0.9.0 and with 22 CFR 62 added, the same pinned Qwen2.5-1.5B on llama.cpp, and
+the class 14B down (so every answer came from the fallback). Speed is not comparable
+with TEAM02 (the laptop has a GPU); the TEAM02 run after the deploy replaces this.
+
+| Metric | v0.7.2 (TEAM02, Nov 29) | 0.9.0 (laptop, Nov 30) |
+| --- | --- | --- |
+| All cases passed | 23/25 | 24/26 |
+| Correct source retrieved | 18/20 | 19/21 |
+| Correct source ranked first | 15/20 | 16/21 |
+| Answers with inline citations | 18/20 | 19/21 |
+| Declined when it should | 4/4 | 4/4 |
+| Sentences backed by their source | not measured | 26/58 |
+
+- New case `j1-scholar-duration` passes: the five-year limit is in 22 CFR 62.20(i),
+  which was not indexed before.
+- `oncampus-hours` ranks the on-campus rule first instead of third: the 380-word
+  (f)(9)(i) is now embedded in windows instead of cut off at 512 tokens.
+- `grace-period-2023` now also requires the 2023 heading, "Preparation for
+  departure", on its card, and `m2-work` and `f2-work` forbid the student's own
+  employment rules. All pass.
+- `m1-work` still passes, but its first correct source dropped from first to third.
+- `opt-length` and `degree-years` still fail for the reasons above. Expanding "OPT"
+  to "optional practical training" before searching fixed `opt-length` but broke
+  `opt-unemployment`, so it was left out.
+- "Sentences backed by their source" is new: the code's check found that the 1.5B
+  model often leaves a sentence without a source number (most of the 32 failures),
+  and sometimes states a number its cited passage does not contain.
+
 ## Add a question
 
 Add an object to `questions.json`:

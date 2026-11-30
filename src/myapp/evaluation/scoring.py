@@ -35,6 +35,9 @@ class Case(BaseModel):
     forbid_sources: list[str] = []
     answer_has: list[str] = []  # case-insensitive regexes that must all match
     answer_lacks: list[str] = []  # and none of these
+    # Regexes the heading of the first expected source must match: a historical
+    # question must show that date's heading, not today's (#48.10).
+    heading_has: list[str] = []
     origin: str  # where the question came from: "#47.1", "page example", "core"
     note: str = ""
 
@@ -44,7 +47,7 @@ class Case(BaseModel):
         for pattern in self.expect_sources + self.forbid_sources:
             if not CITATION.match(pattern):
                 raise ValueError(f"{self.id}: not a citation: {pattern!r}")
-        for pattern in self.answer_has + self.answer_lacks:
+        for pattern in self.answer_has + self.answer_lacks + self.heading_has:
             try:
                 re.compile(pattern)
             except re.error as exc:  # not a ValueError, so pydantic would miss it
@@ -67,6 +70,9 @@ class Result(BaseModel):
     forbidden: list[str]  # forbidden provisions the app cited anyway
     text_ok: bool  # answered, and answer_has / answer_lacks hold
     cited: bool  # the answer has inline [n] labels, all in range
+    heading_ok: bool = True  # heading_has holds for the first expected source
+    sentences: int = 0  # sentences the app's citation check read
+    supported: int = 0  # of those, the ones it found backed by their source
     passed: bool
     seconds: float
     answer: str
@@ -119,12 +125,16 @@ def score(case: Case, http_status: int, body: Any, seconds: float) -> Result:
     )
     labels = [int(n) for n in re.findall(r"\[(\d+)\]", answer)]
     cited = bool(labels) and all(1 <= n <= len(sources) for n in labels)
+    heading = body["sources"][rank - 1].get("heading_path", "") if ok and rank else ""
+    heading_ok = all(re.search(p, heading, re.I) for p in case.heading_has)
+    check = body.get("check") if ok else None
+    check = check if isinstance(check, dict) else {}
 
     if case.kind == "decline":
         passed = http_status == 422 or status == "insufficient_evidence"
     else:
         found = rank is not None or not case.expect_sources
-        passed = text_ok and found and not forbidden
+        passed = text_ok and found and not forbidden and heading_ok
     return Result(
         id=case.id,
         kind=case.kind,
@@ -136,6 +146,9 @@ def score(case: Case, http_status: int, body: Any, seconds: float) -> Result:
         forbidden=forbidden,
         text_ok=text_ok,
         cited=cited,
+        heading_ok=heading_ok,
+        sentences=int(check.get("sentences", 0)),
+        supported=int(check.get("supported", 0)),
         passed=passed,
         seconds=round(seconds, 1),
         answer=answer,
@@ -156,6 +169,10 @@ def summarize(results: list[Result]) -> dict[str, tuple[int, int]]:
         "Answers that passed": _count(answers, lambda r: r.passed),
         "Answers with inline citations": _count(answered, lambda r: r.cited),
         "Declined when it should": _count(declines, lambda r: r.passed),
+        "Sentences backed by their source": (
+            sum(r.supported for r in answered),
+            sum(r.sentences for r in answered),
+        ),
     }
 
 

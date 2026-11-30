@@ -12,11 +12,17 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from qdrant_client import models
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
+from myapp.generation.citations import check_citations
 from myapp.generation.schemas import Answer, QuestionRequest
-from myapp.model_client import ModelClient, ModelClientError, ModelUnavailableError
+from myapp.model_client import (
+    ModelClient,
+    ModelClientError,
+    ModelUnavailableError,
+    answered_by,
+)
 from myapp.observability import RETRIEVAL_SECONDS
 from myapp.vectordb.collection import DENSE, SPARSE, current_target
-from myapp.vectordb.search import Hit, Searcher
+from myapp.vectordb.search import Hit, Searcher, SubParagraph
 
 
 class GenerationSettings(BaseSettings):
@@ -71,11 +77,15 @@ class GenerationService:
         """Close the Qdrant client."""
         self.searcher.client.close()
 
-    def check_ready(self) -> None:
+    def check_ready(self) -> dict[str, str | None]:
         """Read-only checks of the live index and already loaded embedding models.
 
         No inference, downloads, indexing, or source text is logged. The existing
         Qdrant client's network timeouts apply to these small metadata/read calls.
+
+        Returns:
+            dict: how current the index is: the newest eCFR amendment in it
+            (``data_as_of``) and when eCFR was last checked (``checked_on``).
         """
         encoder = self.searcher.encoder
         dimension = getattr(encoder, "dim", None)
@@ -106,7 +116,13 @@ class GenerationService:
             records, _ = self.searcher.client.scroll(
                 target,
                 limit=1,
-                with_payload=["provision_id", "text", "embed_model"],
+                with_payload=[
+                    "provision_id",
+                    "text",
+                    "embed_model",
+                    "data_as_of",
+                    "checked_on",
+                ],
                 with_vectors=False,
             )
             if not records:
@@ -124,6 +140,10 @@ class GenerationService:
             raise ModelUnavailableError(
                 "Qdrant readiness check failed; check the connection and active index"
             ) from exc
+        return {
+            "data_as_of": payload.get("data_as_of"),
+            "checked_on": payload.get("checked_on"),
+        }
 
     def retrieve(self, request: QuestionRequest) -> list[Hit]:
         """Search the live collection; time it and log how many passages came back."""
@@ -183,14 +203,39 @@ class GenerationService:
     ) -> Answer:
         # Keep every selected source represented, with a bounded excerpt per source.
         limit = max(1, self.settings.max_context_chars // len(hits))
-        sources = [h.model_copy(update={"text": h.text[:limit]}) for h in hits]
-        truncated = [
-            len(original.text) > len(hit.text)
-            for hit, original in zip(sources, hits, strict=True)
-        ]
-        prompt = build_prompt(request, sources, truncated)
+        cuts = [excerpt(h, limit) for h in hits]
+        prompt = build_prompt(request, [c[0] for c in cuts], [c[1] for c in cuts])
         # The model reads the excerpts; the user gets each passage in full (#47.3).
-        return Answer(answer=model.generate(prompt), sources=hits)
+        text = model.generate(prompt)
+        return Answer(
+            answer=text,
+            sources=hits,
+            model=answered_by(model),
+            check=check_citations(text, hits),
+        )
+
+
+def excerpt(hit: Hit, limit: int) -> tuple[Hit, bool]:
+    """At most `limit` characters of a hit and its subparagraphs, for the prompt.
+
+    A long provision is cut around the window that matched the question, not
+    from its start, so a rule deep in a long paragraph reaches the model.
+    """
+    text = hit.text
+    if len(text) > limit:
+        at = text.find(hit.matched_text[:200]) if hit.matched_text else 0
+        start = max(0, min(at - limit // 4, len(text) - limit))
+        text = ("... " if start else "") + text[start : start + limit]
+    room = limit - len(text)
+    children: list[SubParagraph] = []
+    for child in hit.children:
+        if room <= 0:
+            break
+        children.append(child.model_copy(update={"text": child.text[:room]}))
+        room -= len(child.text)
+    truncated = len(text) < len(hit.text) or len(children) < len(hit.children)
+    truncated = truncated or room < 0
+    return hit.model_copy(update={"text": text, "children": children}), truncated
 
 
 # F-3 and M-3 are border commuters (8 CFR 214.2(f)(18), (m)(19)); no other numbers.
@@ -274,5 +319,10 @@ def _evidence(number: int, hit: Hit, truncated: bool) -> str:
         lines.append(f"Heading: {hit.heading_path}")
     if hit.parent_text:
         lines.append(f"Lead-in: {hit.parent_text}")
-    lines.append(f"Text: {hit.text}" + (" [excerpt truncated]" if truncated else ""))
+    lines.append(f"Text: {hit.text}")
+    if hit.children:
+        lines.append("Subparagraphs:")
+        lines += [f"{c.label}: {c.text}" for c in hit.children]
+    if truncated:
+        lines.append("[excerpt truncated]")
     return "\n".join(lines)
