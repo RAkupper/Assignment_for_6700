@@ -13,13 +13,14 @@ import math
 import re
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
-from typing import Any, Protocol, cast
+from typing import Any, Protocol, cast, get_args
 
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from qdrant_client import QdrantClient, models
 
+from myapp.ingest.schema import StudentVisa
 from myapp.observability import setup_logging
 from myapp.vectordb.collection import DENSE, SPARSE, QdrantSettings, get_client
 from myapp.vectordb.encoders import (
@@ -48,6 +49,15 @@ class SearchSettings(BaseSettings):
     rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     rerank_candidates: int = Field(default=20, gt=0, le=100)
     min_rerank: float = Field(default=-1.0, ge=-20.0, le=20.0)  # tuned on the test set
+    # "All visa types" means every student visa plus the general sections, not the
+    # H, L, O, Q and other classes that make up most of 8 CFR 214 (#57, cause 2).
+    all_means_students: bool = True
+    # How much of a hit's subparagraphs to return when its text ends in a colon.
+    expand_chars: int = Field(default=3000, ge=0, le=20000)
+
+
+STUDENT_VISAS = list(get_args(StudentVisa))
+EXPAND_DEPTH = 2  # subparagraphs, and theirs
 
 
 class QueryEncoder(Protocol):
@@ -86,6 +96,23 @@ class Hit(BaseModel):
     valid_from: str | None
     valid_to: str | None
     url: str | None = None  # official text, as it read on the search's as_of date
+    parent_id: str | None = None
+    # When the text ends in a colon, the subparagraphs it leads into, in order.
+    children: list["SubParagraph"] = []
+    # The window of a long provision that matched; the reranker and the prompt
+    # excerpt use it. Not part of the API response.
+    matched_text: str = Field(default="", exclude=True)
+    expand: bool = Field(default=False, exclude=True)
+
+
+class SubParagraph(BaseModel):
+    """One subparagraph returned with a hit whose text leads into it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    provision_id: str
+    label: str  # its marker and heading, e.g. "(A) General"
+    text: str
 
 
 def build_filter(
@@ -93,8 +120,12 @@ def build_filter(
     visa_type: str | None = None,
     sources: list[str] | None = None,
     include_proposed: bool = False,
+    students_only: bool = False,
 ) -> models.Filter:
-    """In force on `as_of` (today by default), plus the optional narrowing filters."""
+    """In force on `as_of` (today by default), plus the optional narrowing filters.
+
+    With no visa type, `students_only` keeps student visas and untagged sections.
+    """
     day = as_of or datetime.now(UTC).date()
     when = datetime(day.year, day.month, day.day, tzinfo=UTC)
     from_null = models.IsNullCondition(is_null=models.PayloadField(key="valid_from"))
@@ -109,9 +140,10 @@ def build_filter(
         models.Filter(should=[from_null, started]),
         models.Filter(should=[to_null, not_ended]),
     ]
-    if visa_type:
+    wanted = [visa_type] if visa_type else STUDENT_VISAS if students_only else None
+    if wanted:
         tagged = models.FieldCondition(
-            key="visa_types", match=models.MatchAny(any=[visa_type])
+            key="visa_types", match=models.MatchAny(any=wanted)
         )
         untagged = models.IsEmptyCondition(
             is_empty=models.PayloadField(key="visa_types")
@@ -187,7 +219,13 @@ class Searcher:
         fused = max(k, self.settings.rerank_candidates) if self.reranker else k
         limit = self.settings.candidate_k
         q = self.encoder.embed_query(query)
-        where = build_filter(as_of, visa_type, sources, include_proposed)
+        where = build_filter(
+            as_of,
+            visa_type,
+            sources,
+            include_proposed,
+            students_only=self.settings.all_means_students,
+        )
         result = self.client.query_points(
             self.collection,
             prefetch=[
@@ -204,18 +242,72 @@ class Searcher:
         )
         hits = [_hit(p, _cosine(q.dense, _dense_of(p)), as_of) for p in result.points]
         hits = [h for h in hits if h.relevance >= cutoff]
-        if self.reranker is None or not hits:
-            return hits[:k]
-        scores = self.reranker.rerank(query, [_passage(h) for h in hits])
-        ranked = sorted(zip(scores, hits, strict=True), key=lambda p: -p[0])
-        floor = self.settings.min_rerank
-        return [
-            h.model_copy(update={"score": round(s, 4)}) for s, h in ranked if s >= floor
-        ][:k]
+        if self.reranker is not None and hits:
+            scores = self.reranker.rerank(query, [_passage(h) for h in hits])
+            ranked = sorted(zip(scores, hits, strict=True), key=lambda p: -p[0])
+            floor = self.settings.min_rerank
+            hits = [
+                h.model_copy(update={"score": round(s, 4)})
+                for s, h in ranked
+                if s >= floor
+            ]
+        return [self._with_children(h, as_of) for h in _unique(hits)[:k]]
+
+    def _with_children(self, hit: Hit, as_of: date | None) -> Hit:
+        """Add the subparagraphs a hit leads into, within `expand_chars`."""
+        if not hit.expand or not self.settings.expand_chars:
+            return hit
+        found: list[SubParagraph] = []
+        self._collect(hit.provision_id, as_of, found, depth=1)
+        return hit.model_copy(update={"children": found})
+
+    def _collect(
+        self, parent: str, as_of: date | None, found: list[SubParagraph], depth: int
+    ) -> None:
+        where = build_filter(as_of)  # the date only; children share the parent's tags
+        assert where.must is not None and isinstance(where.must, list)
+        where.must += [
+            models.FieldCondition(
+                key="parent_id", match=models.MatchValue(value=parent)
+            ),
+            models.FieldCondition(key="chunk", match=models.MatchValue(value=0)),
+        ]
+        records, _ = self.client.scroll(
+            self.collection,
+            scroll_filter=where,
+            limit=100,
+            with_payload=["provision_id", "heading_path", "text", "ordinal", "expand"],
+            with_vectors=False,
+        )
+        rows = sorted((r.payload or {} for r in records), key=lambda p: p["ordinal"])
+        for row in rows:
+            used = sum(len(c.text) for c in found)
+            if used >= self.settings.expand_chars:
+                return
+            label = row.get("heading_path", "").rsplit(" > ", 1)[-1]
+            text = row["text"][: self.settings.expand_chars - used]
+            found.append(
+                SubParagraph(provision_id=row["provision_id"], label=label, text=text)
+            )
+            if row.get("expand") and depth < EXPAND_DEPTH:
+                self._collect(row["provision_id"], as_of, found, depth + 1)
+
+
+def _unique(hits: list[Hit]) -> list[Hit]:
+    """The best window of each provision version; a long one has several."""
+    seen: set[tuple[str, str | None]] = set()
+    kept = []
+    for h in hits:
+        key = (h.provision_id, h.valid_from)
+        if key not in seen:
+            seen.add(key)
+            kept.append(h)
+    return kept
 
 
 def _passage(hit: Hit) -> str:
-    return f"{hit.parent_text} {hit.text}".strip()  # the lead-in, as it was embedded
+    """The lead-in and the matched window, as they were embedded."""
+    return f"{hit.parent_text} {hit.matched_text or hit.text}".strip()
 
 
 def _dense_of(point: models.ScoredPoint) -> list[float]:
@@ -260,6 +352,9 @@ def _hit(point: models.ScoredPoint, relevance: float, as_of: date | None = None)
         valid_from=p.get("valid_from"),
         valid_to=p.get("valid_to"),
         url=source_url(p["provision_id"], p["source"], as_of),
+        parent_id=p.get("parent_id"),
+        matched_text=p.get("chunk_text", ""),
+        expand=bool(p.get("expand")),
     )
 
 

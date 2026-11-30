@@ -44,6 +44,15 @@ class ModelSettings(BaseSettings):
     max_tokens: int = Field(default=512, gt=0)
     temperature: float = Field(default=0.0, ge=0.0, le=2.0)
 
+    # A bigger model tried first, such as the class Qwen 14B on a GPU, which is only
+    # up when the instructors run it. On any failure the answer comes from the model
+    # above, and the primary is skipped for primary_cooldown_s (#57, cause 4).
+    primary_base_url: HttpUrl | None = None
+    primary_model: str = Field(default="Qwen/Qwen2.5-14B-Instruct-AWQ", min_length=1)
+    primary_timeout_s: float = Field(default=60.0, gt=0)
+    primary_connect_timeout_s: float = Field(default=2.0, gt=0)
+    primary_cooldown_s: float = Field(default=60.0, ge=0)
+
     # Read by the model server container, not by the app process: they live here
     # so the whole stack is configured from one documented set of variables.
     device: Literal["cpu", "cuda", "auto"] = "cpu"
@@ -113,7 +122,8 @@ class IngestSettings(BaseSettings):
     data_dir: Path = Path("data")  # bind-mounted at /data on the instance
     ecfr_base_url: HttpUrl = HttpUrl("https://www.ecfr.gov")
     ecfr_parts: list[CfrPart] = Field(  # JSON list in the environment
-        default=["8 CFR 214", "8 CFR 274a", "22 CFR 41", "22 CFR 62"],
+        # The indexed parts: nonimmigrant classes, and the J-1 program (#57, cause 2).
+        default=["8 CFR 214", "22 CFR 62"],
         min_length=1,
     )
     federal_register_base_url: HttpUrl = HttpUrl(

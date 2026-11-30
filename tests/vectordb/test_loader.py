@@ -1,3 +1,4 @@
+import sqlite3
 import warnings
 from pathlib import Path
 
@@ -187,8 +188,6 @@ def test_parent_lead_in_is_embedded_and_kept(tmp_path: Path) -> None:
 
 
 def test_catalog_older_than_the_loader_is_refused(tmp_path: Path) -> None:
-    import sqlite3
-
     old = tmp_path / "old.sqlite"
     with sqlite3.connect(old) as con:
         con.execute("CREATE TABLE schema_migrations (version INTEGER)")
@@ -196,3 +195,78 @@ def test_catalog_older_than_the_loader_is_refused(tmp_path: Path) -> None:
     con.close()
     with pytest.raises(CatalogTooOldError, match="migrate"):
         list(read_chunks(old))
+
+
+def test_long_provisions_are_embedded_in_windows_that_carry_the_whole_text(
+    tmp_path: Path,
+) -> None:
+    long_text = " ".join(f"w{i}" for i in range(320))
+    catalog = make_catalog(
+        tmp_path / "catalog.sqlite",
+        provisions=[(OPT, "ecfr", "F-1 > OPT", "regulation", '["F-1"]')],
+        versions=[(OPT, 1, long_text, "in_force", "2020-01-01", None)],
+    )
+    chunks = list(read_chunks(catalog))
+    assert [c.chunk for c in chunks] == [0, 1, 2]  # 150 words, 110 apart
+    assert all(c.payload["text"] == long_text for c in chunks)
+    assert chunks[1].payload["chunk_text"].startswith("w110 ")
+    assert "w319" in chunks[-1].payload["chunk_text"]
+    assert len({point_id(c.provision_id, c.version, c.chunk) for c in chunks}) == 3
+
+
+def test_a_lead_in_is_embedded_with_the_subparagraphs_it_introduces(
+    tmp_path: Path,
+) -> None:
+    parent, child = "8 CFR 214.2(f)(10)", "8 CFR 214.2(f)(10)(i)"
+    catalog = make_catalog(
+        tmp_path / "catalog.sqlite",
+        provisions=[
+            (parent, "ecfr", "F-1 > (10) Practical training", "regulation", "[]"),
+            (child, "ecfr", "F-1 > (10) > (i) CPT", "regulation", "[]", parent),
+        ],
+        versions=[
+            (parent, 1, "Two types are available:", "in_force", "2020-01-01", None),
+            (
+                child,
+                1,
+                "Curricular practical training.",
+                "in_force",
+                "2020-01-01",
+                None,
+            ),
+        ],
+    )
+    chunks = {c.provision_id: c for c in read_chunks(catalog)}
+    assert chunks[parent].payload["expand"] is True
+    assert "available: Curricular practical training." in chunks[parent].text
+    assert chunks[child].payload["expand"] is False
+    assert chunks[child].payload["parent_id"] == parent
+
+
+def test_each_version_keeps_its_own_heading_and_freshness_is_recorded(
+    tmp_path: Path,
+) -> None:
+    pid = "8 CFR 214.2(f)(5)(iv)"
+    catalog = make_catalog(
+        tmp_path / "catalog.sqlite",
+        provisions=[(pid, "ecfr", "(iv) Annual vacation", "regulation", '["F-1"]')],
+        versions=[
+            (pid, 1, "Departure text.", "superseded", None, "2026-09-15"),
+            (pid, 2, "Vacation text.", "in_force", "2026-09-15", None),
+        ],
+    )
+    with sqlite3.connect(catalog) as con:
+        con.execute(
+            "UPDATE provision_versions SET heading_path = '(iv) Preparation for "
+            "departure', visa_types = '[\"F-1\"]' WHERE version = 1"
+        )
+        con.execute("UPDATE fetches SET source_version = '2026-09-30'")
+        con.execute("UPDATE runs SET finished_at = '2026-12-01T08:00:00+00:00'")
+    con.close()
+    by_version = {c.version: c.payload for c in read_chunks(catalog)}
+    assert by_version[1]["heading_path"] == "(iv) Preparation for departure"
+    assert (
+        by_version[2]["heading_path"] == "(iv) Annual vacation"
+    )  # not set: falls back
+    assert by_version[2]["data_as_of"] == "2026-09-30"
+    assert by_version[2]["checked_on"] == "2026-12-01"

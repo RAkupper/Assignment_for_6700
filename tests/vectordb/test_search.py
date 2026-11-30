@@ -112,6 +112,8 @@ def test_returns_k_hits_in_the_agreed_shape(searcher: Searcher) -> None:
         "valid_from",
         "valid_to",
         "url",
+        "parent_id",
+        "children",
     }
 
 
@@ -282,3 +284,91 @@ def test_reranker_reads_the_lead_in_with_the_text(searcher: Searcher) -> None:
 
 def test_nothing_above_the_rerank_cutoff_returns_empty(searcher: Searcher) -> None:
     assert reranked(searcher, FakeReranker("no such word")).search("employment") == []
+
+
+@pytest.fixture(scope="module")
+def tree(tmp_path_factory: pytest.TempPathFactory) -> QdrantClient:
+    """A lead-in with two subparagraphs, a long provision and a Q-2 rule."""
+    lead, a, b = "8 CFR 214.2(f)(10)", "8 CFR 214.2(f)(10)(i)", "8 CFR 214.2(f)(10)(ii)"
+    long_id, q2 = "8 CFR 214.2(f)(9)(i)", "8 CFR 214.2(q)(15)"
+    words = " ".join(["campus"] * 10 + [f"filler{i}" for i in range(300)])
+    catalog = make_catalog(
+        tmp_path_factory.mktemp("tree") / "catalog.sqlite",
+        provisions=[
+            (lead, "ecfr", "(10) Practical training", "regulation", '["F-1"]'),
+            (a, "ecfr", "(10) > (i) Curricular", "regulation", '["F-1"]', lead),
+            (b, "ecfr", "(10) > (ii) Optional", "regulation", '["F-1"]', lead),
+            (long_id, "ecfr", "(9) > (i) On-campus", "regulation", '["F-1"]'),
+            (q2, "ecfr", "(q) Irish peace process", "regulation", '["Q"]'),
+        ],
+        versions=[
+            (lead, 1, "Practical training types are:", "in_force", "2020-01-01", None),
+            (
+                a,
+                1,
+                "Curricular training, old.",
+                "superseded",
+                "2020-01-01",
+                "2024-01-01",
+            ),
+            (a, 2, "Curricular training, new.", "in_force", "2024-01-01", None),
+            (b, 1, "Optional training.", "in_force", "2020-01-01", None),
+            (long_id, 1, words + " work hours", "in_force", "2020-01-01", None),
+            (
+                q2,
+                1,
+                "Visitors stay after the training program.",
+                "in_force",
+                None,
+                None,
+            ),
+        ],
+    )
+    client = QdrantClient(location=":memory:")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        build(client, FakeEncoder(), catalog, "provisions", activate=True)
+    return client
+
+
+def tree_searcher(client: QdrantClient, **settings: object) -> Searcher:
+    return Searcher(
+        client,
+        FakeEncoder(),
+        "provisions",
+        SearchSettings(min_relevance=0.0, **settings),  # type: ignore[arg-type]
+    )
+
+
+def test_a_lead_in_comes_back_with_its_subparagraphs_on_that_date(
+    tree: QdrantClient,
+) -> None:
+    hits = tree_searcher(tree).search("Practical training types", k=1)
+    assert ids(hits) == ["8 CFR 214.2(f)(10)"]
+    assert [(c.label, c.text) for c in hits[0].children] == [
+        ("(i) Curricular", "Curricular training, new."),
+        ("(ii) Optional", "Optional training."),
+    ]
+    old = tree_searcher(tree).search(
+        "Practical training types", k=1, as_of=date(2021, 1, 1)
+    )
+    assert old[0].children[0].text == "Curricular training, old."
+
+
+def test_a_long_provision_is_returned_once_with_its_whole_text(
+    tree: QdrantClient,
+) -> None:
+    hits = tree_searcher(tree).search("campus work hours filler1", k=5)
+    long_hits = [h for h in hits if h.provision_id == "8 CFR 214.2(f)(9)(i)"]
+    assert len(long_hits) == 1
+    assert long_hits[0].text.endswith("work hours")
+    assert "matched_text" not in long_hits[0].model_dump()  # internal only
+
+
+def test_all_visa_types_means_student_visas_unless_turned_off(
+    tree: QdrantClient,
+) -> None:
+    question = "How long do visitors stay after the training program?"
+    assert "8 CFR 214.2(q)(15)" not in ids(tree_searcher(tree).search(question, k=5))
+    everything = tree_searcher(tree, all_means_students=False)
+    assert "8 CFR 214.2(q)(15)" in ids(everything.search(question, k=5))

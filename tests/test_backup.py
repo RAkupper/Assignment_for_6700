@@ -81,7 +81,9 @@ def make_data_dir(root: Path, versions: int) -> Path:
         )
         for v in range(1, versions + 1):
             con.execute(
-                "INSERT INTO provision_versions VALUES "
+                "INSERT INTO provision_versions (provision_id, version, text, "
+                "content_hash, status, valid_from, valid_to, source_document, "
+                "fetch_id) VALUES "
                 "('8 CFR 214.2(f)', ?, 't', 'h', 'in_force', NULL, ?, NULL, 1)",
                 (v, None if v == versions else f"202{v}-01-01"),
             )

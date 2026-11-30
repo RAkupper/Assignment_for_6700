@@ -4,6 +4,47 @@ What changed for users in each release. The version lives in `pyproject.toml`;
 each release is a Git tag (`v0.2.0`) and an image in the GitHub Container Registry
 under the same tag. How to cut and deploy one: [docs/deployment.md](docs/deployment.md#release-and-deploy).
 
+## 0.9.0
+
+The root causes behind the Homework 3 findings (#57, causes 1, 2, 4, 5 and 6). This
+release needs a catalog migration and a new index; see
+[the runbook](docs/runbook.md#rebuild-the-index-for-090).
+
+### Added
+- 22 CFR 62, the J-1 Exchange Visitor Program, is indexed, with every amendment
+  since 2020 (#57 cause 2, #46.5). Most J-1 rules, such as how long a research
+  scholar may stay, are there rather than in 8 CFR 214.
+- When the class Qwen 14B server is set (`LLM_PRIMARY_BASE_URL`), answers come from
+  it, and from the local 1.5B whenever it fails; after a failure it is skipped for a
+  minute (#57 cause 4). The page says which model wrote each answer.
+- Every answer is checked in code: each sentence needs a source number that exists,
+  and every number in it ("20 hours", "60 days") must appear in the passage it
+  cites. The page lists any sentence that fails (#57 cause 4, #47.5).
+- Thumbs up and down on each answer. Only the vote is kept, as the
+  `app_answer_feedback_total` metric and a log line with the answer's request ID
+  (#57 cause 6, #48.7).
+- The page says how current the regulations are: the newest amendment in the index
+  and when eCFR was last checked, from `/ready` (#57 cause 5, #48.4).
+
+### Changed
+- A passage that ends in a colon comes back with the subparagraphs it introduces,
+  as they read on the date asked about, so evidence no longer stops at "...if:"
+  (#57 cause 1, #47.3). A provision too long for the embedding model (over 200
+  words) is indexed as overlapping 150-word windows, so a rule deep in a long
+  paragraph can be found, and the model's excerpt is cut around the part that
+  matched: "How many hours can I work on campus?" now ranks the on-campus rule
+  first instead of third.
+- "All visa types" is now "All student visas": F, J and M plus the sections that
+  apply to everyone, not the H, L, O, Q and other classes that make up most of
+  8 CFR 214 (#57 cause 2, #48.3, #46.6).
+- F, J and M rules are tagged for the student only unless they are about the
+  spouse or children, so an M-2 or F-2 asker no longer gets the student's own
+  work rules (#57 cause 4, #46.2).
+- Headings, visa tags and parents are versioned with the text: a question about
+  August 2023 shows (f)(5)(iv) as "Preparation for departure", its heading then,
+  not "Annual vacation", its heading since the 2026 rule (#57 cause 5, #48.10).
+- `INGEST_ECFR_PARTS` defaults to the two indexed parts, 8 CFR 214 and 22 CFR 62.
+
 ## 0.8.0
 
 Fixes for what the Homework 3 testers found on the page (#46–#49, tracked in #57).

@@ -1,8 +1,8 @@
 """Parse step: turn stored snapshots into provision versions. No network.
 
-Snapshots apply oldest first. A provision gets a new version only when its text
-hash changes; the old one is closed with valid_to. One run is one transaction, so
-the catalog never holds a half-applied run.
+Snapshots apply oldest first. A provision gets a new version when its text, its
+heading, its parent or its visa tags change; the old one is closed with valid_to.
+One run is one transaction, so the catalog never holds a half-applied run.
 """
 
 import json
@@ -90,13 +90,34 @@ def pending(con: sqlite3.Connection, data_dir: Path, url_part: str) -> list[Snap
     ]
 
 
-def _open_versions(con: sqlite3.Connection, prefix: str) -> dict[str, tuple[int, str]]:
+Label = tuple[str | None, str, str]  # parent_id, heading_path, visa_types JSON
+
+
+def _label(rec: Record) -> Label:
+    m = rec.metadata
+    return m.parent_id, m.heading_path, json.dumps(sorted(m.visa_types))
+
+
+def _open_versions(
+    con: sqlite3.Connection, prefix: str
+) -> dict[str, tuple[int, str, Label | None]]:
+    """Open version, text hash and label per provision; None for a label not set yet."""
     rows = con.execute(
-        "SELECT provision_id, version, content_hash FROM provision_versions "
+        "SELECT provision_id, version, content_hash, parent_id, heading_path, "
+        "visa_types FROM provision_versions "
         "WHERE valid_to IS NULL AND provision_id LIKE ?",
         (f"{prefix}%",),
     )
-    return {r["provision_id"]: (r["version"], r["content_hash"]) for r in rows}
+    return {
+        r["provision_id"]: (
+            r["version"],
+            r["content_hash"],
+            None
+            if r["heading_path"] is None
+            else (r["parent_id"], r["heading_path"], r["visa_types"]),
+        )
+        for r in rows
+    }
 
 
 def _upsert_provision(con: sqlite3.Connection, rec: Record, ordinal: int) -> None:
@@ -153,12 +174,14 @@ def apply_snapshot(
         )
 
     for ordinal, rec in enumerate(records):
-        pid, new_hash = rec.metadata.provision_id, rec.content_hash
+        pid, new_hash, label = rec.metadata.provision_id, rec.content_hash, _label(rec)
         seen.add(pid)
         _upsert_provision(con, rec, ordinal)
         old = current.get(pid)
-        if old and old[1] == new_hash:
-            continue
+        if old and old[1] == new_hash and old[2] in (None, label):
+            if old[2] is None:  # written before labels were versioned: fill in place
+                _set_label(con, pid, old[0], rec, ordinal)
+            continue  # same text under the same heading and tags
         if old:
             close(pid, old[0])
             change(pid, "modified", old[1], new_hash)
@@ -177,7 +200,8 @@ def apply_snapshot(
             "VALUES (?, ?, ?, ?, 'in_force', ?, NULL, ?)",
             (pid, version, rec.text, new_hash, valid_from, snap.fetch_id),
         )
-    for pid, (version, old_hash) in current.items():
+        _set_label(con, pid, version, rec, ordinal)
+    for pid, (version, old_hash, _) in current.items():
         if pid not in seen:
             close(pid, version)
             change(pid, "removed", old_hash, None)
@@ -187,6 +211,28 @@ def apply_snapshot(
         (run_id, snap.fetch_id),
     )
     return added, modified, removed
+
+
+def _set_label(
+    con: sqlite3.Connection, pid: str, version: int, rec: Record, ordinal: int
+) -> None:
+    """Store the heading, tags and parent this version had in its snapshot."""
+    m = rec.metadata
+    con.execute(
+        "UPDATE provision_versions SET parent_id = ?, heading = ?, heading_path = ?, "
+        "visa_types = ?, visa_types_rule = ?, ordinal = ? "
+        "WHERE provision_id = ? AND version = ?",
+        (
+            m.parent_id,
+            m.heading,
+            m.heading_path,
+            json.dumps(sorted(m.visa_types)),
+            m.visa_types_rule,
+            ordinal,
+            pid,
+            version,
+        ),
+    )
 
 
 def reset(con: sqlite3.Connection, url_part: str, prefix: str) -> int:

@@ -75,6 +75,19 @@ RETRIEVAL_SECONDS = Histogram(
     "Time to embed the question, search Qdrant and rerank.",
     buckets=SLOW_BUCKETS,
 )
+MODEL_FALLBACKS = Counter(
+    "app_model_fallbacks_total",
+    "Answers the primary model could not give, so the fallback model answered.",
+)
+CITATION_PROBLEMS = Counter(
+    "app_answer_citation_problems_total",
+    "Answer sentences whose source number is missing or wrong, or whose numbers "
+    "are not in the cited passage.",
+    ["kind"],
+)
+FEEDBACK = Counter(
+    "app_answer_feedback_total", "Thumbs up or down on an answer.", ["vote"]
+)
 
 
 def new_request_id(sent: str | None) -> str:

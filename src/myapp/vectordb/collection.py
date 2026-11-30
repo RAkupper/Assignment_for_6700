@@ -21,6 +21,7 @@ SPARSE = "sparse"
 
 PAYLOAD_INDEXES: dict[str, models.PayloadSchemaType] = {  # handoff contract
     "provision_id": models.PayloadSchemaType.KEYWORD,
+    "parent_id": models.PayloadSchemaType.KEYWORD,  # subparagraphs of a hit
     "source": models.PayloadSchemaType.KEYWORD,
     "authority": models.PayloadSchemaType.KEYWORD,
     "status": models.PayloadSchemaType.KEYWORD,
