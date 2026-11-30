@@ -4,6 +4,37 @@ What changed for users in each release. The version lives in `pyproject.toml`;
 each release is a Git tag (`v0.2.0`) and an image in the GitHub Container Registry
 under the same tag. How to cut and deploy one: [docs/deployment.md](docs/deployment.md#release-and-deploy).
 
+## 0.8.0
+
+Fixes for what the Homework 3 testers found on the page (#46–#49, tracked in #57).
+
+### Added
+- A "Not legal advice" notice under the intro and under every answer, pointing to the
+  DSO or an immigration attorney (#48.6).
+- The intro says who the app is for, where the rules come from, and that questions
+  and answers are not stored (#48.5, #49.7).
+- While an answer is on its way, the page counts the seconds (#46.1), and when it
+  arrives the page scrolls to it (#49.5).
+- Each answer says which question, visa type and date it is for, and a note appears
+  when you change any of them (#49.10).
+- The back button and a reload bring back the last question. It is kept in the tab's
+  history, not in the URL, so it never leaves the browser (#47.8, #47.9).
+- Each evidence card has a "View on eCFR" button (#49.6).
+
+### Changed
+- Evidence cards are titled by their heading ("On-campus employment") instead of
+  the raw citation, and show "eCFR · Regulation · in force today" instead of field
+  values like `status now: in_force` (#46.10, #47.2).
+- The page shows each passage in full. The model still reads a shorter excerpt when
+  the evidence is long (#47.3).
+- Enter asks the question and Shift+Enter adds a line (#49.2). The button says "Ask"
+  (#49.3). The examples are full questions, and clicking one no longer replaces a
+  question you typed without asking first (#49.4, #49.9).
+- Helper text is larger (#49.1).
+- `/ask` and `/retrieve` answer 422 with a reason for a question without any words,
+  such as "?", and for a date in the future; the date picker only offers January 1,
+  2020 to today (#48.9, #49.8, #48.2).
+
 ## 0.7.2
 
 ### Fixed

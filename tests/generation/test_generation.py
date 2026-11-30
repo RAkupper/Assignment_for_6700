@@ -8,6 +8,7 @@ import threading
 import warnings
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -221,14 +222,15 @@ def test_empty_search_does_not_call_model(
     assert model.prompts == []
 
 
-def test_excerpt_budget_matches_sources_returned_to_user(
+def test_model_reads_an_excerpt_but_the_user_gets_the_full_passage(
     generation: GenerationService,
 ) -> None:
     generation.settings.max_context_chars = 20
     model = FakeModelClient()
     result = generation.ask(QuestionRequest(question="Form I-983", k=1), model)
-    assert len(result.sources[0].text) == 20
-    assert f"Text: {result.sources[0].text} [excerpt truncated]" in model.prompts[0]
+    full = result.sources[0].text
+    assert len(full) > 20  # #47.3: the page shows the whole passage
+    assert f"Text: {full[:20]} [excerpt truncated]" in model.prompts[0]
 
 
 @pytest.mark.parametrize(
@@ -238,6 +240,8 @@ def test_excerpt_budget_matches_sources_returned_to_user(
         {"question": "test", "k": 0},
         {"question": "test", "visa_type": "invalid"},
         {"question": "test", "as_of": "not-a-date"},
+        {"question": "?"},  # #48.9: no words, no search
+        {"question": "Can I work?", "as_of": "2099-01-01"},  # #49.8: no future rules
     ],
 )
 def test_bad_questions_are_rejected(
@@ -749,3 +753,16 @@ def test_ask_outcomes_are_counted_against_the_slo(
     assert slo_events("false") == bad + 1  # evidence only counts against it
     after = REGISTRY.get_sample_value("app_answers_total", {"status": "answered"})
     assert after == (answered or 0.0) + 1
+
+
+def test_a_date_a_day_ahead_is_allowed_for_other_time_zones() -> None:
+    tomorrow = datetime.now(UTC).date() + timedelta(days=1)
+    assert QuestionRequest(question="Can I work?", as_of=tomorrow).as_of == tomorrow
+
+
+def test_why_a_question_was_refused_is_in_the_422(
+    api: tuple[TestClient, FakeModelClient],
+) -> None:
+    client, _ = api
+    detail = client.post("/ask", json={"question": "?"}).json()["detail"]
+    assert "at least one word" in detail[0]["msg"]

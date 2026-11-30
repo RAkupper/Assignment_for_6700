@@ -29,3 +29,10 @@ def test_page_is_revalidated_and_its_assets_are_cached_per_release() -> None:
 def test_answers_are_never_cached() -> None:
     response = TestClient(app).post("/ask", json={"question": ""})
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_page_says_it_is_not_legal_advice_and_what_it_keeps() -> None:
+    page = TestClient(app).get("/").text
+    assert "Not legal advice" in page
+    assert "we don't store your questions" in page
+    assert ">Ask</button>" in page
