@@ -16,7 +16,13 @@
     <section class="intro">
       <p class="eyebrow">REGULATIONS, WITH THE EVIDENCE ATTACHED</p>
       <h1>Ask a question.<br><em>Follow the evidence.</em></h1>
-      <p class="lede">Explore student visa rules using indexed federal regulations. Open a citation to see the passage behind an answer.</p>
+      <p class="lede">Plain-English answers to questions about U.S. student visa rules, where every sentence cites the regulation it comes from. Open a citation to read the rule itself.</p>
+      <ul class="about">
+        <li><strong>For</strong> F, J and M students and the advisers who help them.</li>
+        <li><strong>Sources:</strong> 8 CFR 214 from eCFR, with every amendment since January 1, 2020. Other sources, such as the USCIS Policy Manual, are not covered yet.</li>
+        <li><strong>Privacy:</strong> we don't store your questions or the answers. Our logs record timing and status, never what you asked.</li>
+      </ul>
+      <p class="notice"><strong>Not legal advice.</strong> Before a decision about work, travel or your status, confirm with your school's Designated School Official (DSO) or an immigration attorney.</p>
     </section>
     <section class="workspace" aria-label="Ask and review evidence">
       <div class="question-card">
@@ -26,21 +32,22 @@
           <div class="form-bottom">
             <div class="filters">
               <label class="small-label" for="visa">Visa type<select id="visa" name="visa"><option value="F-1">F-1</option><option value="F-2">F-2</option><option value="J-1">J-1</option><option value="J-2">J-2</option><option value="M-1">M-1</option><option value="M-2">M-2</option><option value="">All visa types</option></select></label>
-              <label class="small-label" for="as-of">Rules as of<input type="date" id="as-of" name="as_of" aria-describedby="date-help"></label>
+              <label class="small-label" for="as-of">Rules as of<input type="date" id="as-of" name="as_of" min="2020-01-01" aria-describedby="date-help"></label>
             </div>
-            <button id="ask-button" class="primary" type="submit">Ask with sources <span aria-hidden="true">↗</span></button>
+            <button id="ask-button" class="primary" type="submit">Ask</button>
           </div>
-          <p id="date-help" class="hint">Leave the date blank to search rules in force today. Results reflect only the indexed data.</p>
+          <p id="date-help" class="hint">Press Enter to ask (Shift+Enter for a new line). Leave the date blank for the rules in force today; dates from January 1, 2020 to today are covered.</p>
         </form>
-        <div class="examples" aria-label="Example questions"><span>Try a question</span><button type="button" data-question="How many hours can I work on campus?">On-campus work hours</button><button type="button" data-question="What does Form I-983 relate to?">Form I-983</button></div>
+        <div class="examples" aria-label="Example questions"><span>Try a question</span><button type="button" data-question="How many hours can I work on campus?">How many hours can I work on campus?</button><button type="button" data-question="What does Form I-983 relate to?">What does Form I-983 relate to?</button><button type="button" data-question="How long can I stay in the US after graduation?">How long can I stay after graduation?</button><button type="button" data-question="Can my F-2 spouse work?">Can my F-2 spouse work?</button></div>
       </div>
       <p id="request-status" class="request-status" role="status" aria-live="polite"></p>
       <div id="error" class="error" role="alert" hidden></div>
       <section id="results" class="results" hidden aria-label="Answer and supporting evidence">
         <article class="answer-card">
           <p class="eyebrow">YOUR ANSWER</p><h2 id="answer-heading">Here is what the sources say.</h2>
+          <p id="answer-context" class="answer-context"></p><p id="answer-stale" class="answer-stale" hidden>You changed the question or a filter. Ask again to update this answer.</p>
           <p id="answer-note" class="hint"></p><div id="answer" class="answer-text"></div>
-          <p class="answer-footnote">Citation labels point to retrieved passages. Review the evidence and its context before relying on the answer.</p>
+          <p class="answer-footnote">Each [number] opens the passage it comes from. Read the evidence before relying on the answer. This is not legal advice; confirm with your DSO or an immigration attorney.</p>
         </article>
         <aside class="evidence-panel" aria-label="Retrieved evidence"><div class="evidence-heading"><h2>Supporting evidence</h2><span id="source-count"></span></div><div id="sources"></div></aside>
       </section>

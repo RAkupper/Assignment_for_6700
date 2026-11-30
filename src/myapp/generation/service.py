@@ -189,7 +189,8 @@ class GenerationService:
             for hit, original in zip(sources, hits, strict=True)
         ]
         prompt = build_prompt(request, sources, truncated)
-        return Answer(answer=model.generate(prompt), sources=sources)
+        # The model reads the excerpts; the user gets each passage in full (#47.3).
+        return Answer(answer=model.generate(prompt), sources=hits)
 
 
 # F-3 and M-3 are border commuters (8 CFR 214.2(f)(18), (m)(19)); no other numbers.
