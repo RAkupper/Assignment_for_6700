@@ -33,7 +33,7 @@ Official instead of guessing.
 Everything runs on one Jetstream2 CPU instance with Docker Compose, behind Caddy for
 HTTPS. Releases are container images pinned by digest and deployed with
 `scripts/deploy.sh`, which runs a 26-question test set after every deploy (24 of 26
-pass in v0.9.0; [evaluation.md](docs/evaluation.md)). Logs, metrics, a Grafana dashboard and an
+pass in v0.9.1; [evaluation.md](docs/evaluation.md)). Logs, metrics, a Grafana dashboard and an
 SLO are in [observability.md](docs/observability.md); diagrams are in
 [architecture.md](docs/architecture.md).
 
