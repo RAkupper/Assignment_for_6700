@@ -97,8 +97,8 @@ In v0.4.0 no answer had inline `[n]` citations; 0.5.0 fixed that (19 of 20).
 [the runbook](runbook.md#rebuild-the-index-for-090): the catalog re-parsed (versioned
 headings), 22 CFR 62 added, and a new index, `provisions_v3`, with 5,489 points. The
 fetch also picked up an eCFR amendment of 2026-11-17 that removed 34 H-2A
-provisions in 214.2(h); none of them is a student rule. The class 14B server was
-down, so every answer came from the local Qwen2.5-1.5B. The laptop run before the
+provisions in 214.2(h); none of them is a student rule. Every answer came from the local
+Qwen2.5-1.5B. The laptop run before the
 deploy is kept for comparison (its speed is not comparable: the laptop has a GPU).
 
 | Metric | v0.7.2 (TEAM02, Nov 29) | 0.9.0 (laptop, Nov 30) | 0.9.0 (TEAM02, Nov 30) |
@@ -166,8 +166,7 @@ slowdown during the run was not investigated; the memory cap, with 2.1 GB of
 weights plus the cache, is the likeliest cause.
 
 We kept the 1.5B. The 3B is the next step if the instance gets more CPUs (an
-m3.quad has four), and the class 14B (`LLM_PRIMARY_BASE_URL`) takes over whenever
-the instructors run it.
+m3.quad has four).
 
 ### 0.9.1
 

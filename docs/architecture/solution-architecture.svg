@@ -156,7 +156,7 @@
 <text x="1068.0" y="555.8" font-size="11.5" fill="#1F6B3A" text-anchor="middle" font-weight="bold">built</text>
 <rect x="692" y="598" width="406" height="50" rx="6" fill="#F6FBF7" stroke="#BBDCC5" stroke-width="1.2"/>
 <text x="700.0" y="618.2" font-size="15" fill="#1A1A1A" text-anchor="start" font-weight="bold">4. Generate</text>
-<text x="700.0" y="636.6" font-size="13.5" fill="#1A1A1A" text-anchor="start">class 14B if up, else local Qwen2.5-1.5B</text>
+<text x="700.0" y="636.6" font-size="13.5" fill="#1A1A1A" text-anchor="start">Qwen2.5-1.5B on llama.cpp, from the passages only</text>
 <rect x="1045" y="605" width="46" height="19" rx="6" fill="#E3F4E8" stroke="#3C9A5F" stroke-width="1"/>
 <text x="1068.0" y="617.8" font-size="11.5" fill="#1F6B3A" text-anchor="middle" font-weight="bold">built</text>
 <rect x="692" y="660" width="406" height="50" rx="6" fill="#F6FBF7" stroke="#BBDCC5" stroke-width="1.2"/>

@@ -25,9 +25,8 @@ Official instead of guessing.
 3. **Retrieval** runs both searches, fuses them, and reranks the top 20 with a
    cross-encoder. A question with nothing relevant enough is declined here. A passage
    that ends in a colon comes back with the subparagraphs it introduces.
-4. **Generation** sends the numbered passages to the class Qwen2.5-14B when it is up,
-   and otherwise to Qwen2.5-1.5B-Instruct on llama.cpp, which writes 2 to 4
-   sentences, each ending with the number of its source. Code then checks every
+4. **Generation** sends the numbered passages to Qwen2.5-1.5B-Instruct on llama.cpp,
+   which writes 2 to 4 sentences, each ending with the number of its source. Code then checks every
    sentence against the passage it cites, and the page shows what failed.
 
 Everything runs on one Jetstream2 CPU instance with Docker Compose, behind Caddy for

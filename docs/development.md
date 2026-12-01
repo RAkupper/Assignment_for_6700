@@ -109,7 +109,7 @@ Assignment_for_6700/
 ├── src/myapp/
 │   ├── app.py                 # FastAPI app: routes, response models, middleware, error mapping
 │   ├── config.py              # typed Settings and ModelSettings from the environment
-│   ├── model_client.py        # echo, OpenAI-compatible and fallback (class 14B, then local) clients
+│   ├── model_client.py        # echo, OpenAI-compatible and fallback (an optional bigger model, then local) clients
 │   ├── observability.py       # JSON logs, request IDs, Prometheus metrics
 │   ├── ratelimit.py           # per-client sliding-window limits
 │   ├── healthcheck.py         # the container's health check

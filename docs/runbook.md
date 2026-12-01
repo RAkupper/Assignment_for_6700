@@ -451,12 +451,6 @@ its parse added 1,049 provisions. The loader ends with `loaded 5489 points into
 provisions_v<N>` and moves the alias. To go back, point the alias at the previous
 collection with `python -m myapp.vectordb.collection activate provisions_v<N-1>`.
 
-To answer from the class Qwen 14B when it is up, add
-`LLM_PRIMARY_BASE_URL=http://10.1.82.181:8000/v1` to `.env` and run
-`docker compose up -d app`. Check it with `curl -s -m 5 http://10.1.82.181:8000/v1/models`;
-while it does not answer, the app uses the local model and logs
-`... failed, answering with qwen2.5-1.5b-instruct for the next 60 s`.
-
 ## Fresh install
 
 For a new instance, or TEAM02 from nothing. About 35 minutes, most of it loading the
