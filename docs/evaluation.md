@@ -91,21 +91,26 @@ Still failing in v0.4.0, and why:
 
 In v0.4.0 no answer had inline `[n]` citations; 0.5.0 fixed that (19 of 20).
 
-### 0.9.0, before deploying
+### 0.9.0 on TEAM02
 
-Measured on a laptop on Nov 30 against the catalog copied from TEAM02, re-parsed
-with 0.9.0 and with 22 CFR 62 added, the same pinned Qwen2.5-1.5B on llama.cpp, and
-the class 14B down (so every answer came from the fallback). Speed is not comparable
-with TEAM02 (the laptop has a GPU); the TEAM02 run after the deploy replaces this.
+0.9.0 was deployed on Nov 30 with the steps in
+[the runbook](runbook.md#rebuild-the-index-for-090): the catalog re-parsed (versioned
+headings), 22 CFR 62 added, and a new index, `provisions_v3`, with 5,489 points. The
+fetch also picked up an eCFR amendment of 2026-11-17 that removed 34 H-2A
+provisions in 214.2(h); none of them is a student rule. The class 14B server was
+down, so every answer came from the local Qwen2.5-1.5B. The laptop run before the
+deploy is kept for comparison (its speed is not comparable: the laptop has a GPU).
 
-| Metric | v0.7.2 (TEAM02, Nov 29) | 0.9.0 (laptop, Nov 30) |
-| --- | --- | --- |
-| All cases passed | 23/25 | 24/26 |
-| Correct source retrieved | 18/20 | 19/21 |
-| Correct source ranked first | 15/20 | 16/21 |
-| Answers with inline citations | 18/20 | 19/21 |
-| Declined when it should | 4/4 | 4/4 |
-| Sentences backed by their source | not measured | 26/58 |
+| Metric | v0.7.2 (TEAM02, Nov 29) | 0.9.0 (laptop, Nov 30) | 0.9.0 (TEAM02, Nov 30) |
+| --- | --- | --- | --- |
+| All cases passed | 23/25 | 24/26 | 24/26 |
+| Correct source retrieved | 18/20 | 19/21 | 19/21 |
+| Correct source ranked first | 15/20 | 16/21 | 16/21 |
+| Answers that passed | 19/21 | 20/22 | 20/22 |
+| Answers with inline citations | 18/20 | 19/21 | 19/21 |
+| Declined when it should | 4/4 | 4/4 | 4/4 |
+| Sentences backed by their source | not measured | 26/58 | 19/62 |
+| Median seconds per question | 22.0 | 0.5 | 23.0 |
 
 - New case `j1-scholar-duration` passes: the five-year limit is in 22 CFR 62.20(i),
   which was not indexed before.
@@ -114,13 +119,55 @@ with TEAM02 (the laptop has a GPU); the TEAM02 run after the deploy replaces thi
 - `grace-period-2023` now also requires the 2023 heading, "Preparation for
   departure", on its card, and `m2-work` and `f2-work` forbid the student's own
   employment rules. All pass.
-- `m1-work` still passes, but its first correct source dropped from first to third.
-- `opt-length` and `degree-years` still fail for the reasons above. Expanding "OPT"
-  to "optional practical training" before searching fixed `opt-length` but broke
-  `opt-unemployment`, so it was left out.
-- "Sentences backed by their source" is new: the code's check found that the 1.5B
-  model often leaves a sentence without a source number (most of the 32 failures),
-  and sometimes states a number its cited passage does not contain.
+- Speed held: the median went from 22.0 s to 23.0 s and the slowest answer took
+  39.7 s, inside the 45 s SLO, although the new index is 40% larger and long passages
+  bring their subparagraphs.
+- `m1-work` still passes, but its first correct source dropped from first to third,
+  and the answer says an M-1 student "can work while studying, provided they meet
+  the requirements for practical training", which misleads: (m)(13) forbids work
+  except practical training after the course. The case only checks sources, so it
+  passes anyway.
+- `opt-length` still fails, and now with a wrong answer: no source about the 12-month
+  limit reaches the model, so it answers with the 24-month STEM extension. The
+  citation check does not catch this, because the 24 is in the passage it cites.
+  Expanding "OPT" to "optional practical training" before searching fixed the
+  retrieval but broke `opt-unemployment`, so it was left out. `degree-years` is still
+  declined: the right provision ranks first but scores -6.0, far under the cutoff.
+- "Sentences backed by their source" is new: the code's check of every answer
+  sentence. With the 1.5B model most failures are sentences with no source number;
+  a few state a number the cited passage does not contain. The same model scored
+  26/58 on the laptop and 19/62 on TEAM02: it words answers differently from run to
+  run, so this figure moves more than the pass count.
+
+### Trying Qwen2.5-3B on TEAM02
+
+Right after the 0.9.0 run, the same code and index were run with Qwen2.5-3B-Instruct
+(Q4_K_M, 2.1 GB, revision `7dabda4`) in place of the 1.5B, through `LLM_MODEL_FILE`
+and `LLM_MODEL` in `.env`, with the same 3 GB memory cap, two slots and 8,192-token
+context. The stack was switched back to the 1.5B afterwards.
+
+| Metric | Qwen2.5-1.5B | Qwen2.5-3B |
+| --- | --- | --- |
+| All cases passed | 24/26 | 17/26 |
+| Correct source retrieved | 19/21 | 19/21 |
+| Answers with inline citations | 19/21 | 13/14 |
+| Sentences backed by their source | 19/62 (31%) | 15/23 (65%) |
+| Median seconds per question | 23.0 | 55.3 |
+| Answers cut off at the 120 s model limit | 0 | 7 |
+
+The 3B writes better answers: where it answered, twice the share of its sentences
+were backed by the passage they cite. But on TEAM02's two CPUs it is too slow: the
+median answer took 55 s, over the 45 s SLO, and answers got slower as the run went
+on (most of the first half took 40 to 63 s), until seven questions (`transfer-first-year`, `f2-work`,
+`m2-school`, `m1-work`, `j1-stay`, `j2-work`, `f4-stem-opt`) ran past
+`LLM_TIMEOUT_S` (120 s) and returned the passages alone with `model_unavailable`.
+Retrieval is the same in both runs, so every failure is the model's time. The
+slowdown during the run was not investigated; the memory cap, with 2.1 GB of
+weights plus the cache, is the likeliest cause.
+
+We kept the 1.5B. The 3B is the next step if the instance gets more CPUs (an
+m3.quad has four), and the class 14B (`LLM_PRIMARY_BASE_URL`) takes over whenever
+the instructors run it.
 
 ## Add a question
 
