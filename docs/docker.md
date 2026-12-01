@@ -93,7 +93,7 @@ Both builds reused locally downloaded base images. These are single-run
 measurements, so the small timing difference does not establish a reliable
 performance improvement.
 
-Raw build logs, timings, and image size are saved in `outputs/docker/`.
+Raw build logs, timings, and image size are saved in [`history/hw2/docker-build/`](history/hw2/docker-build/).
 
 ## Stop and remove the test container
 
@@ -109,3 +109,7 @@ check. It is designed for the Compose stack in PR #15, tracked by issue #14.
 
 Jetstream2 deployment, external access, restart verification, and instance
 disk measurements are covered by the deployment work.
+
+This starts the app alone. `/admin/generate`, `/ask` and `/ready` need the model
+server and Qdrant too, so use Compose for the whole stack
+([README](../README.md#run-with-docker-compose)).

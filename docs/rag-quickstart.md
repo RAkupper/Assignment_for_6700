@@ -167,7 +167,7 @@ evidence may be insufficient. Citations are encouraged, but their presence and
 factual support are not enforced. Incremental sync and
 snapshots remain unimplemented. Readiness checks model availability and index
 metadata; they do not prove that inference succeeds or answers are accurate.
-Local smoke-test observations are recorded in [prototype-smoke.md](prototype-smoke.md).
+Local smoke-test observations are recorded in [history/d2-prototype-smoke.md](history/d2-prototype-smoke.md).
 Rerun live checks after changes; Jetstream2 deployment validation remains necessary.
 Qwen is the current prototype default;
 the team's final generation model is still to be agreed.
