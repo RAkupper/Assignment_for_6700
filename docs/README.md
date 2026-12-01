@@ -28,7 +28,7 @@ it and every endpoint with a `curl`. The rest is here.
 | [ingestion.md](ingestion.md) | Sources, the catalog and its tables, versions, visa tags, the handoff to search |
 | [vector-database.md](vector-database.md) | Qdrant collections behind an alias, loading, rollback, searching from code |
 | [rag-quickstart.md](rag-quickstart.md) | Retrieval and generation end to end, with the Compose stack |
-| [model-serving.md](model-serving.md) | Why llama.cpp with Qwen2.5-1.5B, measurements, the class server |
+| [model-serving.md](model-serving.md) | Why llama.cpp with Qwen2.5-1.5B, and its measurements |
 | [api.md](api.md) | Request and response details for every endpoint |
 | [evaluation.md](evaluation.md) | The fixed test set, how it is scored, and every release's results |
 

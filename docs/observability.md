@@ -56,7 +56,7 @@ Compose network.
 | `app_model_call_failures_total{kind}` | counter | `timeout`, `unavailable` or `bad_response` |
 | `app_answer_tokens` | histogram | Tokens written per answer, from the server's usage report |
 | `app_retrieval_duration_seconds` | histogram | Embed, search and rerank time |
-| `app_model_fallbacks_total` | counter | Answers the class 14B could not give, so the local 1.5B wrote them |
+| `app_model_fallbacks_total` | counter | Answers the optional primary model could not give, so the local 1.5B wrote them (always 0 on TEAM02, which sets none) |
 | `app_answer_citation_problems_total{kind}` | counter | Answer sentences with `no_source`, an `unknown_source`, or a `number_not_in_source` |
 | `app_answer_feedback_total{vote}` | counter | Thumbs `up` and `down`; the `feedback` log line has the answer's request ID |
 

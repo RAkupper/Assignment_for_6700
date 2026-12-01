@@ -18,21 +18,19 @@
 <rect x="14" y="214" width="196" height="60" rx="6" fill="#FFFFFF" stroke="#999999" stroke-width="1.2" stroke-dasharray="6 4"/>
 <text x="112.0" y="239.8" font-size="15" fill="#1A1A1A" text-anchor="middle" font-weight="bold">Let's Encrypt</text>
 <text x="112.0" y="257.7" font-size="13" fill="#1A1A1A" text-anchor="middle">TLS certificate (ACME)</text>
-<rect x="14" y="300" width="196" height="256" rx="6" fill="#FFF8EE" stroke="#E0A55A" stroke-width="1.2"/>
+<rect x="14" y="300" width="196" height="220" rx="6" fill="#FFF8EE" stroke="#E0A55A" stroke-width="1.2"/>
 <text x="22.0" y="320.2" font-size="15" fill="#1A1A1A" text-anchor="start" font-weight="bold">Time limits, outside in</text>
 <text x="22.0" y="338.2" font-size="13" fill="#1A1A1A" text-anchor="start">page: 210 s</text>
 <text x="22.0" y="355.3" font-size="13" fill="#1A1A1A" text-anchor="start">Caddy → app: 200 s</text>
 <text x="34.0" y="372.5" font-size="13" fill="#1A1A1A" text-anchor="start">(connect 5 s)</text>
 <text x="22.0" y="389.6" font-size="13" fill="#1A1A1A" text-anchor="start">model slot queue: 60 s</text>
-<text x="22.0" y="406.8" font-size="13" fill="#1A1A1A" text-anchor="start">class 14B: 60 s, then</text>
-<text x="34.0" y="424.0" font-size="13" fill="#1A1A1A" text-anchor="start">the local 1.5B</text>
-<text x="22.0" y="441.1" font-size="13" fill="#1A1A1A" text-anchor="start">model call: 120 s,</text>
-<text x="34.0" y="458.3" font-size="13" fill="#1A1A1A" text-anchor="start">retries included</text>
-<text x="22.0" y="475.4" font-size="13" fill="#1A1A1A" text-anchor="start">Qdrant: 5 s (jobs 60 s)</text>
-<text x="22.0" y="492.6" font-size="13" fill="#1A1A1A" text-anchor="start">eCFR fetch: 30 s,</text>
-<text x="34.0" y="509.8" font-size="13" fill="#1A1A1A" text-anchor="start">retried with backoff</text>
-<text x="22.0" y="526.9" font-size="13" fill="#1A1A1A" text-anchor="start">Each layer gives up</text>
-<text x="34.0" y="544.1" font-size="13" fill="#1A1A1A" text-anchor="start">after the one inside it</text>
+<text x="22.0" y="406.8" font-size="13" fill="#1A1A1A" text-anchor="start">model call: 120 s,</text>
+<text x="34.0" y="424.0" font-size="13" fill="#1A1A1A" text-anchor="start">retries included</text>
+<text x="22.0" y="441.1" font-size="13" fill="#1A1A1A" text-anchor="start">Qdrant: 5 s (jobs 60 s)</text>
+<text x="22.0" y="458.3" font-size="13" fill="#1A1A1A" text-anchor="start">eCFR fetch: 30 s,</text>
+<text x="34.0" y="475.4" font-size="13" fill="#1A1A1A" text-anchor="start">retried with backoff</text>
+<text x="22.0" y="492.6" font-size="13" fill="#1A1A1A" text-anchor="start">Each layer gives up</text>
+<text x="34.0" y="509.8" font-size="13" fill="#1A1A1A" text-anchor="start">after the one inside it</text>
 <rect x="14" y="640" width="196" height="100" rx="6" fill="#FFFFFF" stroke="#999999" stroke-width="1.2" stroke-dasharray="6 4"/>
 <text x="112.0" y="677.2" font-size="15" fill="#1A1A1A" text-anchor="middle" font-weight="bold">eCFR API</text>
 <text x="112.0" y="695.1" font-size="13" fill="#1A1A1A" text-anchor="middle">8 CFR 214, 22 CFR 62</text>
@@ -77,7 +75,7 @@
 <text x="688.0" y="447.8" font-size="11.5" fill="#1F6B3A" text-anchor="middle" font-weight="bold">built</text>
 <rect x="302" y="474" width="416" height="44" rx="6" fill="#FFFFFF" stroke="#B7C9EC" stroke-width="1.2"/>
 <text x="310.0" y="493.8" font-size="14.5" fill="#1A1A1A" text-anchor="start" font-weight="bold">Generate, then check</text>
-<text x="310.0" y="511.5" font-size="13" fill="#1A1A1A" text-anchor="start">14B or 1.5B; each sentence vs its source</text>
+<text x="310.0" y="511.5" font-size="13" fill="#1A1A1A" text-anchor="start">Qwen2.5-1.5B; each sentence vs its source</text>
 <rect x="665" y="481" width="46" height="19" rx="6" fill="#E3F4E8" stroke="#3C9A5F" stroke-width="1"/>
 <text x="688.0" y="493.8" font-size="11.5" fill="#1F6B3A" text-anchor="middle" font-weight="bold">built</text>
 <rect x="290" y="534" width="214" height="52" rx="6" fill="#FFFFFF" stroke="#B7C9EC" stroke-width="1.2"/>
@@ -136,10 +134,6 @@
 <text x="820.0" y="759.7" font-size="13.5" fill="#1A1A1A" text-anchor="start">deploy.log · rollback = older tag</text>
 <rect x="1099" y="639" width="46" height="19" rx="6" fill="#E3F4E8" stroke="#3C9A5F" stroke-width="1"/>
 <text x="1122.0" y="651.8" font-size="11.5" fill="#1F6B3A" text-anchor="middle" font-weight="bold">built</text>
-<rect x="1208" y="112" width="220" height="92" rx="6" fill="#FFFFFF" stroke="#999999" stroke-width="1.2" stroke-dasharray="6 4"/>
-<text x="1318.0" y="145.2" font-size="15" fill="#1A1A1A" text-anchor="middle" font-weight="bold">Class LLM server</text>
-<text x="1318.0" y="163.1" font-size="13" fill="#1A1A1A" text-anchor="middle">Qwen2.5-14B on GPU, tried</text>
-<text x="1318.0" y="180.2" font-size="13" fill="#1A1A1A" text-anchor="middle">first; off on every check so far</text>
 <rect x="1208" y="222" width="220" height="62" rx="6" fill="#FFFFFF" stroke="#999999" stroke-width="1.2" stroke-dasharray="6 4"/>
 <text x="1318.0" y="248.8" font-size="15" fill="#1A1A1A" text-anchor="middle" font-weight="bold">Hugging Face</text>
 <text x="1318.0" y="266.7" font-size="13" fill="#1A1A1A" text-anchor="middle">models at pinned commits</text>

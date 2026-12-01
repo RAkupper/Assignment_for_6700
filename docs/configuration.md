@@ -39,7 +39,7 @@ anywhere.
 | `LLM_TEMPERATURE` | `0.0` | Between 0 and 2. |
 | `LLM_DEVICE` | `cpu` | `cpu`, `cuda` or `auto`. Checked but not used: the CPU llama.cpp container ignores it. |
 | `LLM_CACHE_DIR` | `/models` | Checked but not used: compose.yml sets llama.cpp's cache with `LLAMA_CACHE=/models`. |
-| `LLM_PRIMARY_BASE_URL` | unset | A bigger model tried first, such as the class Qwen 14B (`http://10.1.82.181:8000/v1`, reachable from Jetstream2 only). Unset: only the model above. |
+| `LLM_PRIMARY_BASE_URL` | unset | Optional: a bigger model on another OpenAI-compatible server, tried first. Unset (as on TEAM02): only the model above. |
 | `LLM_PRIMARY_MODEL` | `Qwen/Qwen2.5-14B-Instruct-AWQ` | The primary's model name. |
 | `LLM_PRIMARY_TIMEOUT_S` / `LLM_PRIMARY_CONNECT_TIMEOUT_S` | `60` / `2` | Its limits; it is not retried, the fallback answers instead. |
 | `LLM_PRIMARY_COOLDOWN_S` | `60` | After a failure, requests skip the primary for this long. |
@@ -95,15 +95,17 @@ null.
 
 ## Using a different model server
 
-To try a bigger model first and keep the local one as a fallback, set
-`LLM_PRIMARY_BASE_URL` (see the table above); TEAM02 does this for the class Qwen 14B.
-To replace the model outright, set `LLM_BASE_URL` and `LLM_MODEL` in `.env`. For
-example, for the class server:
+To replace the model, point `LLM_BASE_URL` and `LLM_MODEL` in `.env` at any
+OpenAI-compatible server (another llama.cpp or vLLM server, Ollama, a hosted API with
+`LLM_API_KEY`). For example, for Ollama on the same machine:
 
 ```bash
-LLM_BASE_URL=http://10.1.82.181:8000/v1
-LLM_MODEL=Qwen/Qwen2.5-14B-Instruct-AWQ
+LLM_BASE_URL=http://localhost:11434/v1
+LLM_MODEL=qwen2.5:1.5b-instruct
 ```
+
+To try a bigger model first and keep the local one as a fallback, set
+`LLM_PRIMARY_BASE_URL` instead (see the table above). TEAM02 sets neither.
 
 Then run `docker compose up -d` again. See [docs/model-serving.md](model-serving.md).
 

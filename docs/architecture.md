@@ -16,8 +16,8 @@ one per diagram) and export both formats again.
   after every deploy, and one-command deploys and rollbacks.
 - **Execution.** One page at `/`, an HTTPS API behind Caddy, and a backend that
   retrieves, reranks and gates on relevance, waits for a model slot, generates with
-  the class Qwen 14B when it is up (the local 1.5B otherwise), and checks every
-  answer sentence against the passage it cites. When the model is down or busy, the
+  Qwen2.5-1.5B on llama.cpp, and checks every answer sentence against the passage it
+  cites. When the model is down or busy, the
   user still gets the matching passages.
 - **State.** Code and releases live in GitHub and GHCR; data, models and the
   certificate live in named Docker volumes on TEAM02's 40 GB volume; backups go to
@@ -44,7 +44,7 @@ clear message instead of a page that hangs.
 | Page waiting for `/ask` | 210 s | "The answer took too long" | `web/app.js` |
 | Caddy waiting for the app | 200 s (connect 5 s) | 504, "The answer took too long" | `caddy/Caddyfile` |
 | Waiting for one of 2 model slots | 60 s | the passages, status `model_unavailable` | `GENERATION_QUEUE_TIMEOUT_S` |
-| Class Qwen 14B, when set | 60 s (connect 2 s), then skipped for 60 s | an answer from the local 1.5B instead | `LLM_PRIMARY_TIMEOUT_S`, `LLM_PRIMARY_CONNECT_TIMEOUT_S`, `LLM_PRIMARY_COOLDOWN_S` |
+| Optional primary model, when `LLM_PRIMARY_BASE_URL` is set (not on TEAM02) | 60 s (connect 2 s), then skipped for 60 s | an answer from the local 1.5B instead | `LLM_PRIMARY_TIMEOUT_S`, `LLM_PRIMARY_CONNECT_TIMEOUT_S`, `LLM_PRIMARY_COOLDOWN_S` |
 | Model call, retries included | 120 s (connect 5 s) | the passages, status `model_unavailable` | `LLM_TIMEOUT_S`, `LLM_CONNECT_TIMEOUT_S` |
 | Qdrant search or readiness check | 5 s (60 s in the jobs container) | 503 with `Retry-After` | `QDRANT_TIMEOUT_S` (#66) |
 | eCFR download (jobs only) | 30 s per request, retried with backoff | the job fails and can be rerun | `INGEST_REQUEST_TIMEOUT_S` |
@@ -92,5 +92,5 @@ controller and cert-manager.
 | 22 CFR 62, windows for long provisions, subparagraphs with a passage that ends in a colon (0.9.0) | J-1 rules were missing; evidence stopped at "...if:" (#57 causes 1 and 2, #83) |
 | "All student visas" scope and student or family tags (0.9.0) | No Q-2 or M-1 rules for a student's or M-2's question (#57 causes 2 and 4) |
 | Headings and visa tags versioned with the text (0.9.0) | A 2023 question shows its 2023 heading (#48.10) |
-| Class 14B first with the local 1.5B as fallback, and a code check of every answer sentence (0.9.0) | Use the bigger model whenever it is up; show which sentences their source doesn't back (#57 cause 4) |
+| A code check of every answer sentence (0.9.0) | Show which sentences their source doesn't back (#57 cause 4) |
 | 👍/👎 on answers and the data's date on the page (0.9.0) | Learn which answers are wrong; show how current the rules are (#48.7, #48.4) |

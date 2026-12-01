@@ -492,13 +492,9 @@ Compose passes config to the app at run time; nothing is baked into the image.
 - `LLM_MAX_TOKENS` defaults to 128. On 2 vCPUs the model generates about 25 tokens/s,
   so long answers under concurrent load would exceed the 120 s client timeout.
 
-To use the class model server (Qwen 14B on a GPU, only up when the instructors run it)
-instead of the local llm container, put this in `.env` and run `docker compose up -d`:
-
-```bash
-LLM_BASE_URL=http://10.1.82.181:8000/v1
-LLM_MODEL=Qwen/Qwen2.5-14B-Instruct-AWQ
-```
+To use another OpenAI-compatible model server instead of the local llm container, put
+its `LLM_BASE_URL` and `LLM_MODEL` in `.env` and run `docker compose up -d`; see
+[configuration.md](configuration.md#using-a-different-model-server).
 
 ## When something breaks
 

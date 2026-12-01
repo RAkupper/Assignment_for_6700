@@ -4,6 +4,13 @@ What changed for users in each release. The version lives in `pyproject.toml`;
 each release is a Git tag (`v0.2.0`) and an image in the GitHub Container Registry
 under the same tag. How to cut and deploy one: [docs/deployment.md](docs/deployment.md#release-and-deploy).
 
+## Unreleased
+
+### Documentation
+- The docs no longer describe the class Qwen 14B as part of the stack: it never
+  answered when we checked, and TEAM02 no longer sets `LLM_PRIMARY_BASE_URL` (removed
+  on Dec 1). The optional primary model stays in the code, documented as a setting.
+
 ## 0.9.1
 
 ### Fixed
