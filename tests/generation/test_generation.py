@@ -687,6 +687,8 @@ def test_prompt_states_the_asker_visa_and_numbers_every_source(
     prompt = model.prompts[0]
     assert "The asker's visa, chosen on the page: F-1." in prompt
     assert "End every sentence with the number of the source" in prompt
+    assert "do not number the sentences" in prompt
+    assert "The only source number you may cite is [1]." in prompt  # one hit here
 
 
 @pytest.mark.parametrize(

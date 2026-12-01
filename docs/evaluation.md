@@ -169,6 +169,29 @@ We kept the 1.5B. The 3B is the next step if the instance gets more CPUs (an
 m3.quad has four), and the class 14B (`LLM_PRIMARY_BASE_URL`) takes over whenever
 the instructors run it.
 
+### 0.9.1, before deploying
+
+0.9.1 changes the prompt (which source numbers exist, and the number at the end of
+each sentence) and the citation check (citations placed before sentences; a number
+backs the uncited sentences before it in its paragraph). Measured on the laptop with
+the same model and index as the 0.9.0 laptop run:
+
+| Metric | 0.9.0 (laptop) | 0.9.1 (laptop) |
+| --- | --- | --- |
+| All cases passed | 24/26 | 24/26 |
+| Correct source retrieved | 19/21 | 19/21 |
+| Answers with inline citations | 19/21 | 21/21 |
+| Sentences backed by their source | 26/58 | 36/44 |
+
+No case changed. The two sentence counts are not comparable one to one: 0.9.1 reads
+a citation as backing the sentences before it in its paragraph, which 0.9.0 did
+not, and the answers are shorter. The eight sentences still flagged are real: two
+answers state a 15-day period their cited source does not contain, `m1-work`
+answers without any source number, and two sentences in `j1-scholar-duration` have
+no number in their paragraph. The question that prompted the change, "How long can
+I stay in the US after graduation?" as of August 2023, had numbered its eight
+sentences [1] to [8] with one source; it now cites [1] and passes the check.
+
 ## Add a question
 
 Add an object to `questions.json`:

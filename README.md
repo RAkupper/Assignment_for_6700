@@ -4,7 +4,7 @@
 Zhao. DSAN 6700 (Georgetown), final project, fall 2026.
 
 **Live:** https://team02.cis240466.projects.jetstream-cloud.org (when the TEAM02
-instance is running). **Release:** v0.9.0 ([CHANGELOG.md](CHANGELOG.md)).
+instance is running). **Release:** v0.9.1 ([CHANGELOG.md](CHANGELOG.md)).
 
 Answers to questions about U.S. student visa rules, from the regulations themselves.
 An F, M or J student asks something like "How many hours can I work on campus?" and
@@ -95,7 +95,7 @@ uv run uvicorn myapp.app:app --reload
 the CI runner get the same environment; the `dev` group (ruff, pytest, mypy,
 pre-commit) comes with it, and the Docker image leaves it out. Uvicorn prints
 `Uvicorn running on http://127.0.0.1:8000`. In a second terminal,
-`curl http://127.0.0.1:8000/health` returns `{"status":"ok","version":"0.9.0"}`, the
+`curl http://127.0.0.1:8000/health` returns `{"status":"ok","version":"0.9.1"}`, the
 API docs are at <http://127.0.0.1:8000/docs>, and `uv run pytest` runs the test suite,
 which passes without a model server. `Ctrl+C` stops the server. Answers need the full
 stack below.
@@ -141,7 +141,7 @@ after a reboot or an unshelve (`restart: unless-stopped`). `/ready` answers 503 
 the index is built, while `/health` already answers 200.
 
 On TEAM02 the stack also runs Caddy for HTTPS and Prometheus with Grafana, and a
-release is deployed, or rolled back, with one command: `scripts/deploy.sh v0.9.0`. The
+release is deployed, or rolled back, with one command: `scripts/deploy.sh v0.9.1`. The
 [runbook](docs/runbook.md) has the exact commands and outputs for a fresh install, a
 deploy, a rollback, a backup, a restore and a reboot.
 
@@ -194,7 +194,7 @@ curl -i $HOST/feedback -H 'Content-Type: application/json' \
 Health, readiness and how current the data is:
 
 ```bash
-curl -s $HOST/health    # {"status":"ok","version":"0.9.0"}
+curl -s $HOST/health    # {"status":"ok","version":"0.9.1"}
 curl -s $HOST/ready     # {"status":"ready","data_as_of":"2026-11-17","checked_on":"2026-11-30"}
 ```
 

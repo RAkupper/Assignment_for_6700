@@ -252,7 +252,9 @@ RULES = (
     "matter. Use every source that applies, not only the first one.\n"
     "- If the question asks how many, how long or when, state the number or date.\n"
     "- End every sentence with the number of the source it comes from in square "
-    "brackets, like [1] or [2]. Never cite a number that is not listed.\n"
+    "brackets, like [1] or [2]. Put it at the end of the sentence, never at the "
+    "start, and do not number the sentences. Never cite a number that is not "
+    "listed.\n"
     "- Read all sources; the first may be less relevant than a later one.\n"
     "- Keep on-campus and off-campus employment conditions separate.\n"
     "- Distinguish regulations from agency policy and guidance. Label proposed "
@@ -303,11 +305,19 @@ def build_prompt(
         RULES,
         "",
         f"Requested date: {when.isoformat()}",
+        _citable(len(sources)),
         *visa_notes(request.question, request.visa_type),
         f"Question: {json.dumps(request.question, ensure_ascii=False)}",
         "Answer:",
     ]
     return "\n".join(lines)
+
+
+def _citable(count: int) -> str:
+    """Which source numbers exist, so a small model does not invent more."""
+    if count == 1:
+        return "The only source number you may cite is [1]."
+    return f"The source numbers you may cite are [1] to [{count}]."
 
 
 def _evidence(number: int, hit: Hit, truncated: bool) -> str:

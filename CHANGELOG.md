@@ -4,9 +4,26 @@ What changed for users in each release. The version lives in `pyproject.toml`;
 each release is a Git tag (`v0.2.0`) and an image in the GitHub Container Registry
 under the same tag. How to cut and deploy one: [docs/deployment.md](docs/deployment.md#release-and-deploy).
 
-## Unreleased
+## 0.9.1
+
+### Fixed
+- When the model put source numbers before its sentences ("[1] First. [2]
+  Second."), the citation check credited each number to the sentence before it, so
+  the page flagged the wrong sentences. An answer that opens with a number is now
+  read that way.
+- The 1.5B model sometimes numbered its sentences [1] to [8] when there was one
+  source, and the page warned on every sentence. The prompt now says which numbers
+  exist ("The only source number you may cite is [1]") and to put each at the end of
+  its sentence: on the test set, answers with inline citations went from 19 to 21 of
+  21.
 
 ### Changed
+- A sentence without a number of its own is backed by the next number in its
+  paragraph ("A. B [1]." puts both on [1]), and its figures are checked against that
+  source. Before, the first sentence was flagged even though one citation for two
+  sentences from the same rule is ordinary writing. Locally, sentences backed by
+  their source went from 26 of 58 to 36 of 44; the eight still flagged have a figure
+  their source lacks or no number in their paragraph.
 - `docker compose up -d` on a fresh clone now starts the whole stack: a one-off
   `llm-weights` service puts the pinned GGUF in the llm-models volume before llama.cpp
   starts. Since 0.7.2 only `scripts/deploy.sh` did that, so a plain `up` left llm
