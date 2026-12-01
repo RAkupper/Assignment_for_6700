@@ -3,6 +3,12 @@
 Files from earlier assignments, kept as they were. None of them describes the current
 app; see the [README](../../README.md) and [docs](../README.md) for that.
 
+The repository started as the course's FastAPI service skeleton. HW2 added
+Qwen2.5-1.5B-Instruct in a llama.cpp container (`/generate`, now `/admin/generate`
+behind a key) and a scikit-learn digit classifier (`/predict`), which was removed in
+#44 once `/ask` replaced it. The HW2 blocking-call audit is here and at the
+`blocking-before` and `blocking-after` tags.
+
 | File | From |
 | --- | --- |
 | [hw2/discussion.md](hw2/discussion.md) | HW2: the blocking-call audit and its measurements |

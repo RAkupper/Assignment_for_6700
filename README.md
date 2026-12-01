@@ -78,8 +78,10 @@ The response has `answer`, `status` (`answered`, `insufficient_evidence` or
 
 ## Quickstart (no model needed)
 
-Needs Git and [uv](https://docs.astral.sh/uv/), which installs Python 3.13 for you
-(`curl -LsSf https://astral.sh/uv/install.sh | sh` on macOS or Linux).
+Needs Git and [uv](https://docs.astral.sh/uv/), which installs Python 3.13 for you:
+`curl -LsSf https://astral.sh/uv/install.sh | sh` on macOS or Linux, or
+`powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+on Windows. Restart the terminal, then `uv --version` should print a version.
 
 ```bash
 git clone https://github.com/RAkupper/Assignment_for_6700.git
@@ -89,9 +91,14 @@ cp .env.local.example .env         # development settings: the echo model, no se
 uv run uvicorn myapp.app:app --reload
 ```
 
-In a second terminal, `curl http://127.0.0.1:8000/health` returns
-`{"status":"ok","version":"0.9.0"}`, and `uv run pytest` runs the test suite, which
-passes without a model server. Answers need the full stack below.
+`--frozen` installs the exact versions pinned in `uv.lock`, so every teammate and
+the CI runner get the same environment; the `dev` group (ruff, pytest, mypy,
+pre-commit) comes with it, and the Docker image leaves it out. Uvicorn prints
+`Uvicorn running on http://127.0.0.1:8000`. In a second terminal,
+`curl http://127.0.0.1:8000/health` returns `{"status":"ok","version":"0.9.0"}`, the
+API docs are at <http://127.0.0.1:8000/docs>, and `uv run pytest` runs the test suite,
+which passes without a model server. `Ctrl+C` stops the server. Answers need the full
+stack below.
 
 ## Run with Docker Compose
 
@@ -106,8 +113,11 @@ docker compose ps                  # wait until app, llm and qdrant are healthy
 ```
 
 Without a local `.env`, Compose uses the deployment settings in
-`.env.production.example`. (A Quickstart `.env` selects the echo model; move it aside
-first.) The first start downloads the model weights (1.1 GB).
+`.env.production.example`; a `.env` is only for intentional overrides. If you followed
+the Quickstart, stop its server and move its `.env` aside first
+(`mv .env .env.local-backup`, and back after `docker compose down`): it selects the echo
+model, so nothing would call llama.cpp. The first start downloads the pinned model
+weights (1.1 GB) into a volume, so later starts are quick.
 
 The regulations are not in Git. Build them from eCFR into the named volumes once:
 
@@ -123,6 +133,12 @@ it embedding: the first build of 8 CFR 214 (3,882 provision versions) took 23 mi
 On TEAM02 on Nov 30, re-parsing and adding 22 CFR 62 took a minute and the loader
 13 minutes for 5,489 points on two CPUs, while the old index kept serving. Restoring a
 backup takes seconds instead ([runbook](docs/runbook.md#back-up-and-restore)).
+
+Day to day: `docker compose logs -f app` follows the app's logs, `docker compose down`
+stops the stack and keeps every volume (the model, the index, the catalog), and
+`docker compose up -d` starts it again. The containers also come back by themselves
+after a reboot or an unshelve (`restart: unless-stopped`). `/ready` answers 503 until
+the index is built, while `/health` already answers 200.
 
 On TEAM02 the stack also runs Caddy for HTTPS and Prometheus with Grafana, and a
 release is deployed, or rolled back, with one command: `scripts/deploy.sh v0.9.0`. The
