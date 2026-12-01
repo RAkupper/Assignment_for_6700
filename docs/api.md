@@ -20,7 +20,7 @@ request and response details. The same is served live at `/docs`.
 | Field     | Type          | Example   |
 | --------- | ------------- | --------- |
 | `status`  | `"ok"`        | `"ok"`    |
-| `version` | `str`         | `"0.9.0"` |
+| `version` | `str`         | `"0.9.1"` |
 
 `/health` only says the app process is up, so a container can use it as a liveness
 probe without depending on the model. `/ready` checks that the configured model
@@ -68,7 +68,10 @@ when the question is historical.
 The prompt asks for a source number on every sentence. The answer is not retried
 when one is missing; instead `check` lists every sentence with what code found wrong
 with it (`no_source`, `unknown_source`, or `number_not_in_source`), and the page
-shows the sentences that failed. `model` names the model that wrote the answer. The
+shows the sentences that failed. A sentence without a number of its own is backed by
+the next number in its paragraph (the one before it when the answer puts numbers
+first), and its figures are checked against that source; `sources` on each check
+lists the numbers behind it. `model` names the model that wrote the answer. The
 UI links valid `[N]` labels to evidence cards.
 
 `POST /feedback` takes `{"request_id": "<X-Request-ID of the answer>", "vote":

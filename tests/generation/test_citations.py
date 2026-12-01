@@ -41,6 +41,27 @@ def test_sentences_keep_their_citations_and_abbreviations() -> None:
     ]
 
 
+def test_a_number_backs_the_sentences_before_it_in_its_paragraph() -> None:
+    answer = "You may work 20 hours a week. Breaks differ [1].\nYou may work 30 hours."
+    checks = check_citations(answer, [CAMPUS]).checks
+    assert [c.sources for c in checks] == [[1], [1], []]  # not across the line break
+    assert [c.problem for c in checks] == [None, None, "no_source"]
+    wrong = check_citations("You may work 30 hours a week. Ask first [1].", [CAMPUS])
+    assert wrong.checks[0].problem == "number_not_in_source"  # backed, still checked
+
+
+def test_citations_before_their_sentences_stay_with_them() -> None:
+    answer = "[1] You may work 20 hours a week. [2] Breaks are different. [1] Ask."
+    assert sentences(answer) == [
+        "[1] You may work 20 hours a week.",
+        "[2] Breaks are different.",
+        "[1] Ask.",
+    ]
+    checks = check_citations(answer, [CAMPUS]).checks
+    assert [c.problem for c in checks] == [None, "unknown_source", None]
+    assert checks[1].detail == "there is no source [2]"
+
+
 def test_a_number_written_out_in_the_source_counts() -> None:
     check = check_citations("You may work 20 hours a week [1].", [CAMPUS])
     assert (check.sentences, check.supported) == (1, 1)
