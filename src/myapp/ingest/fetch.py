@@ -29,10 +29,12 @@ class FetchSummary:
 
 
 def _now() -> str:
+    """The current UTC time as ISO 8601."""
     return datetime.now(UTC).isoformat()
 
 
 def _extension(content_type: str) -> str:
+    """The file extension for a content type, "bin" when unknown."""
     return next((ext for key, ext in EXTENSIONS.items() if key in content_type), "bin")
 
 

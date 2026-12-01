@@ -53,6 +53,7 @@ class Snapshot:
 
 
 def _now() -> str:
+    """The current UTC time as ISO 8601."""
     return datetime.now(UTC).isoformat()
 
 
@@ -94,6 +95,7 @@ Label = tuple[str | None, str, str]  # parent_id, heading_path, visa_types JSON
 
 
 def _label(rec: Record) -> Label:
+    """What besides the text makes a new version: parent, heading path, visa tags."""
     m = rec.metadata
     return m.parent_id, m.heading_path, json.dumps(sorted(m.visa_types))
 
@@ -121,6 +123,7 @@ def _open_versions(
 
 
 def _upsert_provision(con: sqlite3.Connection, rec: Record, ordinal: int) -> None:
+    """Insert the provision's identity row, or update it from this snapshot."""
     m = rec.metadata
     con.execute(
         "INSERT INTO provisions (provision_id, source, parent_id, ordinal, heading, "
@@ -159,6 +162,7 @@ def apply_snapshot(
     seen: set[str] = set()
 
     def change(pid: str, kind: str, old: str | None, new: str | None) -> None:
+        """Record an added, modified or removed provision, except in the baseline."""
         if not baseline:  # the baseline is where watching starts, not a change
             con.execute(
                 "INSERT INTO changes (run_id, provision_id, kind, effective, old_hash, "
@@ -167,6 +171,7 @@ def apply_snapshot(
             )
 
     def close(pid: str, version: int) -> None:
+        """End a version on this snapshot's day and mark it superseded."""
         con.execute(
             "UPDATE provision_versions SET valid_to = ?, status = 'superseded' "
             "WHERE provision_id = ? AND version = ?",

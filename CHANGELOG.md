@@ -4,6 +4,21 @@ What changed for users in each release. The version lives in `pyproject.toml`;
 each release is a Git tag (`v0.2.0`) and an image in the GitHub Container Registry
 under the same tag. How to cut and deploy one: [docs/deployment.md](docs/deployment.md#release-and-deploy).
 
+## Unreleased
+
+### Changed
+- `docker compose up -d` on a fresh clone now starts the whole stack: a one-off
+  `llm-weights` service puts the pinned GGUF in the llm-models volume before llama.cpp
+  starts. Since 0.7.2 only `scripts/deploy.sh` did that, so a plain `up` left llm
+  without its model.
+
+### Documentation
+- The README follows the Deliverable 3 checklist, with every endpoint and a `curl`
+  for each; its reference sections moved to `docs/` (security, configuration, api,
+  development, vector-database), indexed in `docs/README.md`. HW2, Deliverable 2 and
+  HW3 files moved to `docs/history/`.
+- Every function, method and class has a docstring, and a test keeps it that way.
+
 ## 0.9.0
 
 The root causes behind the Homework 3 findings (#57, causes 1, 2, 4, 5 and 6). This

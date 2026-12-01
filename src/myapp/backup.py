@@ -266,6 +266,7 @@ class Releases:
         )
 
     def _call(self, method: str, url: str, **kwargs: Any) -> httpx2.Response:
+        """Send one request to GitHub and raise BackupError on an error status."""
         response = self._http.request(method, url, **kwargs)
         if response.is_error:
             raise BackupError(

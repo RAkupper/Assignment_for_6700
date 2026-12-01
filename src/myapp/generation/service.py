@@ -155,6 +155,7 @@ class GenerationService:
         return hits
 
     def _search(self, request: QuestionRequest) -> list[Hit]:
+        """Search under the lock; a Qdrant failure becomes ModelUnavailableError."""
         try:
             with self._search_lock:
                 return self.searcher.search(
@@ -201,6 +202,7 @@ class GenerationService:
     def _generate(
         self, request: QuestionRequest, hits: list[Hit], model: ModelClient
     ) -> Answer:
+        """Prompt the model with excerpts of the hits and check its answer."""
         # Keep every selected source represented, with a bounded excerpt per source.
         limit = max(1, self.settings.max_context_chars // len(hits))
         cuts = [excerpt(h, limit) for h in hits]
@@ -309,6 +311,7 @@ def build_prompt(
 
 
 def _evidence(number: int, hit: Hit, truncated: bool) -> str:
+    """One numbered source block for the prompt: header, heading, lead-in, text."""
     kind = hit.authority.replace("_", " ")
     status = "proposed rule, not law" if hit.status == "proposed" else hit.status
     head = f"[{number}] {hit.provision_id} ({kind}; status today: {status}"

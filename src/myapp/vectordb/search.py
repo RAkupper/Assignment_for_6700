@@ -264,6 +264,7 @@ class Searcher:
     def _collect(
         self, parent: str, as_of: date | None, found: list[SubParagraph], depth: int
     ) -> None:
+        """Append the subparagraphs under `parent` in force on `as_of`, in order."""
         where = build_filter(as_of)  # the date only; children share the parent's tags
         assert where.must is not None and isinstance(where.must, list)
         where.must += [
@@ -311,12 +312,14 @@ def _passage(hit: Hit) -> str:
 
 
 def _dense_of(point: models.ScoredPoint) -> list[float]:
+    """A point's dense vector, which the search asked Qdrant to return."""
     vectors = point.vector
     assert isinstance(vectors, dict)  # named vectors, requested above
     return cast(list[float], vectors[DENSE])  # dense is a flat list of floats
 
 
 def _cosine(a: list[float], b: list[float]) -> float:
+    """Cosine similarity of two vectors; 0 when either is all zeros."""
     norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
     return sum(x * y for x, y in zip(a, b, strict=True)) / norm if norm else 0.0
 
@@ -337,6 +340,7 @@ def source_url(provision_id: str, source: str, as_of: date | None = None) -> str
 
 
 def _hit(point: models.ScoredPoint, relevance: float, as_of: date | None = None) -> Hit:
+    """A Hit from a Qdrant point, with its relevance and eCFR link."""
     p = point.payload or {}
     return Hit(
         provision_id=p["provision_id"],

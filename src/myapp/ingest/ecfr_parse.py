@@ -119,14 +119,18 @@ class ParseReport:
 
 @dataclass
 class _State:
+    """The last value seen at each paragraph level, and how many levels are open."""
+
     last: list[int | None] = field(default_factory=lambda: [None] * len(LEVEL_KINDS))
     depth: int = 0  # number of open levels
 
     def copy(self) -> "_State":
+        """An independent copy, to try a reading without changing this one."""
         return _State(list(self.last), self.depth)
 
 
 def _roman(s: str) -> int | None:
+    """The value of a lowercase roman numeral, or None if it is not one."""
     if not s or any(c not in ROMAN for c in s):
         return None
     total = 0
@@ -137,12 +141,14 @@ def _roman(s: str) -> int | None:
 
 
 def _letters(s: str) -> int | None:
+    """The position of a letter marker: a is 1, z is 26, aa is 27; None otherwise."""
     if s.isalpha() and len(set(s)) == 1:  # a..z, then aa, bb, ...
         return (len(s) - 1) * 26 + ord(s[0].lower()) - ord("a") + 1
     return None
 
 
 def _value(marker: str, level: int) -> int | None:
+    """The marker's number at this level, or None if it cannot be that level's kind."""
     kind = LEVEL_KINDS[level]
     if kind == "arabic":
         return int(marker) if marker.isdigit() else None
@@ -154,6 +160,7 @@ def _value(marker: str, level: int) -> int | None:
 
 
 def _levels(italic: bool) -> range:
+    """The levels a marker can open: italic markers are the deeper three."""
     return ITALIC_LEVELS if italic else PLAIN_LEVELS
 
 
@@ -191,6 +198,7 @@ def _exact_either(state: _State, m: Marker, floor: int) -> list[int]:
 
 
 def _apply(state: _State, level: int, m: Marker) -> None:
+    """Record a marker at its level and close every level below it."""
     state.last[level] = _value(m.last, level)
     for deeper in range(level + 1, len(LEVEL_KINDS)):
         state.last[deeper] = None
@@ -251,6 +259,7 @@ def _markers(text: str) -> tuple[list[Marker], str]:
 
 
 def _plain(text: str) -> str:
+    """Text with the italic markers removed and whitespace collapsed."""
     for token in (ITALIC, OPEN, CLOSE):
         text = text.replace(token, "")
     return re.sub(r"\s+", " ", text).strip().lstrip(EM_DASH).strip()
@@ -280,10 +289,12 @@ def _split(text: str) -> list[tuple[list[Marker], str]]:
 
 
 def _flat(el: ET.Element) -> str:
+    """All the text inside an element, with whitespace collapsed."""
     return re.sub(r"\s+", " ", "".join(el.itertext())).strip()
 
 
 def _table_text(table: ET.Element) -> str:
+    """A table as "cell: cell; ..." per row, without its header row."""
     rows = []
     for tr in table.iter("TR"):
         cells = [c for c in (_flat(cell) for cell in tr) if c]
@@ -293,6 +304,7 @@ def _table_text(table: ET.Element) -> str:
 
 
 def _visa_types(provision_id: str) -> tuple[tuple[str, ...], str]:
+    """The visa classes a citation covers and the rule that assigned them."""
     for prefix, visas in VISA_RULES:
         if provision_id == prefix or provision_id.startswith(
             (prefix + "(", prefix + ".", prefix + " ")  # " ": a section definition
@@ -328,6 +340,7 @@ def _principal_or_family(p: Provision) -> None:
 
 
 def _parse_section(section: ET.Element, title: str, report: ParseReport) -> None:
+    """Turn one section (DIV8) into provisions, appending them to the report."""
     head = section.find("HEAD")
     heading = _flat(head).replace("§", "").strip() if head is not None else ""
     root = Provision(f"{title} CFR {section.get('N', '')}", None, heading, heading)
@@ -345,14 +358,17 @@ def _parse_section(section: ET.Element, title: str, report: ParseReport) -> None
     definitions: set[str] = set()
 
     def top() -> Provision:
+        """The innermost open provision, which gets the next text."""
         return open_nodes[-1][1]
 
     def append(text: str) -> None:
+        """Add text to the innermost open provision."""
         if text:
             node = top()
             node.text = f"{node.text} {text}" if node.text else text
 
     def add(parent: Provision, pid: str, head: str, label: str) -> Provision:
+        """Open a child provision, numbering a repeated marker #2, #3, ..."""
         base, n = pid, 2
         while pid in seen:  # the same marker twice in the source
             pid, n = f"{base}#{n}", n + 1
@@ -365,6 +381,7 @@ def _parse_section(section: ET.Element, title: str, report: ParseReport) -> None
         return node
 
     def upcoming(i: int, k: int, j: int) -> Marker | None:
+        """The next marker after this one, in this paragraph or a later one."""
         rest = [m for _, (ms, _) in [(0, p) for p in pieces[i][k:]] for m in ms][
             j + 1 :
         ]
