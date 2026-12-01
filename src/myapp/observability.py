@@ -107,6 +107,7 @@ def route_label(path_template: str | None, path: str) -> str:
 
 
 def _json_line(message: "Message") -> None:
+    """Write one log record to stdout as a JSON object."""
     record = message.record
     line: dict[str, Any] = {
         "time": record["time"].astimezone(UTC).isoformat(timespec="milliseconds"),
@@ -129,6 +130,7 @@ def _json_line(message: "Message") -> None:
 
 
 def _plain_format(record: "Record") -> str:
+    """The plain-text format for local runs and command-line tools."""
     return "{level}: {message}\n{exception}"
 
 
@@ -136,6 +138,7 @@ class _ToLoguru(logging.Handler):
     """Send records from the standard library (uvicorn, httpx2, ours) to loguru."""
 
     def emit(self, record: logging.LogRecord) -> None:
+        """Pass a standard-library log record on to loguru at the same level."""
         try:
             level: str | int = logger.level(record.levelname).name
         except ValueError:

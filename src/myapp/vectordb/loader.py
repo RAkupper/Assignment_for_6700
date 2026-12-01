@@ -114,6 +114,7 @@ def to_rfc3339(value: str | None) -> str | None:
 
 
 def _lead(text: str | None) -> str:
+    """The first LEAD_WORDS words of a parent's text, with "..." if cut."""
     words = (text or "").split()
     return " ".join(words[:LEAD_WORDS]) + (" ..." if len(words) > LEAD_WORDS else "")
 
@@ -137,6 +138,7 @@ def _in_force(row: sqlite3.Row, day: str | None) -> bool:
 
 
 def _date(value: str | None) -> str | None:
+    """The date part of a stored date or timestamp, or None."""
     return value[:10] if value else None
 
 
@@ -179,6 +181,7 @@ def _chunks(
     children: list[sqlite3.Row],
     freshness: dict[str, str | None],
 ) -> Iterator[Chunk]:
+    """The points for one provision version: one per window of its text."""
     heading = row["heading_path"] or ""
     lead = _lead(parent["text"] if parent else None)
     text = row["text"]
@@ -215,6 +218,7 @@ def _chunks(
 
 
 def _batches(chunks: Iterator[Chunk], size: int) -> Iterator[list[Chunk]]:
+    """Group chunks into lists of at most `size`."""
     while batch := list(islice(chunks, size)):
         yield batch
 

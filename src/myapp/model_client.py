@@ -199,6 +199,7 @@ class OpenAICompatibleClient:
         return wait
 
     def _content(self, response: httpx2.Response) -> tuple[str, int | None]:
+        """The reply text and completion tokens from a chat completion response."""
         try:
             body = response.json()
             content = body["choices"][0]["message"]["content"]

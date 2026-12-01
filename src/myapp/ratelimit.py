@@ -47,6 +47,7 @@ class SlidingWindowLimiter:
             self._seen.clear()
 
     def _forget_idle(self, now: float) -> None:
+        """Drop clients with no request in the last window, so memory stays bounded."""
         idle = [c for c, t in self._seen.items() if not t or now - t[-1] >= WINDOW_S]
         for client in idle:
             del self._seen[client]

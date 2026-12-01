@@ -177,10 +177,12 @@ def summarize(results: list[Result]) -> dict[str, tuple[int, int]]:
 
 
 def _count(results: list[Result], test: Callable[[Result], bool]) -> tuple[int, int]:
+    """How many results pass the test, and how many there are."""
     return sum(1 for r in results if test(r)), len(results)
 
 
 def _ratio(pair: tuple[int, int]) -> str:
+    """A (passed, total) pair as "3/4 (75%)", or "n/a" when there are none."""
     passed, total = pair
     return f"{passed}/{total} ({passed / total:.0%})" if total else "n/a"
 

@@ -73,6 +73,7 @@ def _figures(text: str) -> set[str]:
 
 
 def _passage(hit: Hit) -> str:
+    """Everything a cited source says: heading, lead-in, text, subparagraphs, dates."""
     parts = [hit.heading_path, hit.parent_text, hit.text]
     parts += [c.text for c in hit.children]
     parts += [d[:10] for d in (hit.valid_from, hit.valid_to) if d]

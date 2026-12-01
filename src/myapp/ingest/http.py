@@ -42,6 +42,7 @@ class PoliteClient:
         )
 
     def _wait_turn(self, host: str) -> None:
+        """Wait out the minimum interval since the last request to this host."""
         if host in self._last:
             remaining = self.interval - (self._clock() - self._last[host])
             if remaining > 0:
@@ -66,6 +67,7 @@ class PoliteClient:
         raise AssertionError("unreachable")  # the loop always returns or raises
 
     def _backoff(self, attempt: int) -> float:
+        """Seconds before retry `attempt`: exponential with equal jitter."""
         half = 2.0**attempt / 2  # equal jitter: never under half, so still polite
         return half + self._jitter(0.0, half)
 
@@ -75,5 +77,6 @@ class PoliteClient:
 
 
 def _retry_after(response: httpx2.Response) -> float | None:
+    """The Retry-After header in seconds, or None when it is missing or a date."""
     value = response.headers.get("Retry-After", "")
     return float(value) if value.isdigit() else None

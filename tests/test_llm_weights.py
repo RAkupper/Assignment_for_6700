@@ -29,3 +29,18 @@ def test_compose_loads_the_file_llm_weights_writes() -> None:
     compose = Path(__file__).parents[1].joinpath("compose.yml").read_text()
     assert f"{llm_weights.TARGET}/{llm_weights.FILE}" in compose
     assert "- --model-url" not in compose  # starts llama.cpp in router mode
+
+
+def test_compose_fetches_the_weights_before_llm_starts() -> None:
+    import yaml
+
+    compose = yaml.safe_load(
+        Path(__file__).parents[1].joinpath("compose.yml").read_text()
+    )
+    services = compose["services"]
+    weights = services["llm-weights"]
+    assert weights["command"] == ["python", "-m", "myapp.llm_weights"]
+    assert "profiles" not in weights  # so a plain "docker compose up -d" runs it
+    assert services["llm"]["depends_on"]["llm-weights"] == {
+        "condition": "service_completed_successfully"
+    }

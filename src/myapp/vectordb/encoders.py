@@ -136,6 +136,7 @@ class CrossEncoderReranker:
 def _pair(
     dense: Iterable[NDArray[Any]], sparse: Iterable[SparseEmbedding]
 ) -> list[Encoded]:
+    """Zip dense and sparse embeddings into Encoded values, in order."""
     return [
         Encoded(
             dense=d.tolist(),

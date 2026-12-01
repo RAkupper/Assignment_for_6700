@@ -92,6 +92,7 @@ class RecordMetadata(BaseModel):
 
     @model_validator(mode="after")
     def _check_consistency(self) -> Self:
+        """Refuse metadata whose authority, visa rule or parent contradicts itself."""
         if self.authority != AUTHORITY_BY_SOURCE[self.source]:
             raise ValueError(
                 f"{self.source} records must have authority "
@@ -105,6 +106,7 @@ class RecordMetadata(BaseModel):
 
     @field_serializer("visa_types")
     def _sorted(self, value: frozenset[VisaType]) -> list[VisaType]:
+        """Serialize visa types sorted, so JSONL output is deterministic."""
         return sorted(value)  # deterministic JSONL, clean diffs
 
 
