@@ -117,9 +117,14 @@ function renderAnswer(text, sourceCount) {
       const link = element("a", "citation", match[0]);
       link.href = `#source-${number}`;
       link.setAttribute("aria-label", `View source ${number}`);
-      link.addEventListener("click", () => {
+      link.addEventListener("click", event => {
+        // Following the #source-n link would add a history entry with no question
+        // in it, and the popstate handler would clear the answer.
+        event.preventDefault();
         const card = document.getElementById(`source-${number}`);
         card.querySelector("details").open = true;
+        const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        card.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "nearest" });
         card.focus({ preventScroll: true });
       });
       target.append(link);
@@ -326,7 +331,10 @@ document.querySelectorAll("[data-question]").forEach(button => button.addEventLi
 }));
 
 dateInput.max = today();
-window.addEventListener("popstate", event => restore(event.state));
+window.addEventListener("popstate", event => {
+  if (event.state === null && location.hash) return; // a jump within the page, not a question
+  restore(event.state);
+});
 readiness.addEventListener("click", checkReadiness);
 feedback.querySelectorAll("button").forEach(button => button.addEventListener("click", () => vote(button)));
 checkReadiness();
