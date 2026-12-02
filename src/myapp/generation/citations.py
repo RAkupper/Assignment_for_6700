@@ -113,6 +113,128 @@ def _backing(paragraph: list[str], leading: bool) -> list[list[int]]:
     return backing
 
 
+ONLY_CITATIONS = re.compile(r"^\s*(?:\[\d+\]\s*)+$")
+# A finished sentence ends in ., ! or ?, maybe with a closing quote or bracket and
+# its citations: "... 20 hours." or "... 20 hours. [1]".
+FINISHED = re.compile(r"[.!?][\"')\]]*(?:\s*\[\d+\])*\s*$")
+SENTENCE_END = re.compile(r"[.!?][\"')]*(?:\s*\[\d+\])*(?=\s)")
+WORD = re.compile(r"[a-z]{4,}")
+COPIED = 0.8  # a sentence sharing this share of its words with a passage copies it
+CLEARER = 0.3  # ...and shares this much more with it than with the passage it cites
+
+
+def tidy_citations(answer: str, sources: list[Hit]) -> str:
+    """Fix three ways a small model's answer misplaces or loses its citations.
+
+    Before the check, so the page and the check both see the fixed answer:
+
+    - A paragraph that is only numbers ("[1]") joins the paragraph it belongs to,
+      so the sentences it cites are not flagged as having no source.
+    - A last sentence cut off by the token limit ("... allowed a 15-day") is
+      dropped, as long as a finished sentence comes before it.
+    - A sentence that cites one passage but copies another, or states a figure
+      only another passage has, cites that passage instead.
+    """
+    answer = _attach_lone_citations(answer)
+    answer = _drop_unfinished(answer)
+    return _renumber(answer, sources)
+
+
+def _attach_lone_citations(answer: str) -> str:
+    """Join lines that hold only citations to the paragraph they belong to.
+
+    When numbers end their sentences that is the paragraph before; when the answer
+    puts numbers first, the one after.
+    """
+    lines = answer.split("\n")
+    if not any(ONLY_CITATIONS.match(line) for line in lines):
+        return answer
+    leading = bool(LEADS_WITH_CITATION.match(answer))
+    if leading:
+        lines.reverse()
+    out: list[str] = []
+    for line in lines:
+        filled = [i for i, kept in enumerate(out) if kept.strip()]
+        if ONLY_CITATIONS.match(line) and filled:
+            last = filled[-1]
+            numbers = line.strip()
+            out[last] = (
+                f"{numbers} {out[last].lstrip()}"
+                if leading
+                else f"{out[last].rstrip()} {numbers}"
+            )
+            del out[last + 1 :]
+        else:
+            out.append(line)
+    if leading:
+        out.reverse()
+    return "\n".join(out)
+
+
+def _drop_unfinished(answer: str) -> str:
+    """Cut a last sentence that stops mid-way, keeping the finished ones."""
+    text = answer.rstrip()
+    if not text or FINISHED.search(text):
+        return answer
+    protected = text
+    for abbr in ABBREVIATIONS:
+        protected = protected.replace(abbr, abbr.replace(".", "\x00"))
+    ends = [m.end() for m in SENTENCE_END.finditer(protected)]
+    return text[: ends[-1]] if ends else answer
+
+
+def _words(text: str) -> set[str]:
+    """The longer words of a text, lower-cased, without its citations."""
+    return set(WORD.findall(CITATION.sub(" ", text).lower()))
+
+
+def _renumber(answer: str, sources: list[Hit]) -> str:
+    """Point each singly cited sentence at the passage it actually uses."""
+    passages = [_passage(h) for h in sources]
+    figures = [_figures(p) for p in passages]
+    words = [_words(p) for p in passages]
+    paragraphs = []
+    for block in answer.split("\n"):
+        parts = sentences(block)
+        fixed = [_better_source(s, figures, words) for s in parts]
+        paragraphs.append(" ".join(fixed) if fixed != parts else block)
+    return "\n".join(paragraphs)
+
+
+def _better_source(
+    sentence: str, figures: list[set[str]], words: list[set[str]]
+) -> str:
+    """The sentence citing the passage it copies or takes its figures from.
+
+    Only a sentence with one number of its own is changed, and only to a passage
+    that has every figure the sentence states.
+    """
+    own = set(CITATION.findall(sentence))
+    if len(own) != 1:
+        return sentence
+    cited = int(own.pop())
+    if not 1 <= cited <= len(figures):
+        return sentence
+    stated, said = _figures(sentence), _words(sentence)
+
+    def overlap(n: int) -> float:
+        """Share of the sentence's words that passage ``n`` also has."""
+        return len(said & words[n - 1]) / len(said) if said else 0.0
+
+    candidates = [
+        n for n in range(1, len(figures) + 1) if n != cited and stated <= figures[n - 1]
+    ]
+    if not candidates:
+        return sentence
+    best = max(candidates, key=overlap)
+    wrong_figures = not stated <= figures[cited - 1]
+    copies_other = overlap(best) >= COPIED and overlap(best) - overlap(cited) >= CLEARER
+    if not (wrong_figures or copies_other):
+        return sentence
+    CITATION_PROBLEMS.labels("renumbered").inc()
+    return sentence.replace(f"[{cited}]", f"[{best}]")
+
+
 def check_citations(answer: str, sources: list[Hit]) -> CitationCheck:
     """Check each sentence's citations and figures against the sources behind it.
 

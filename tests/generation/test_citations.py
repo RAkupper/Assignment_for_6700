@@ -2,7 +2,7 @@
 
 import pytest
 
-from myapp.generation.citations import check_citations, sentences
+from myapp.generation.citations import check_citations, sentences, tidy_citations
 from myapp.vectordb.search import Hit, SubParagraph
 
 
@@ -95,3 +95,66 @@ def test_subparagraphs_and_dates_back_a_sentence_too() -> None:
 )
 def test_what_counts_as_a_problem(answer: str, problem: str | None) -> None:
     assert check_citations(answer, [CAMPUS]).checks[0].problem == problem
+
+
+ADMISSION = hit(
+    "An F nonimmigrant may be admitted for up to 4 years, plus 30 day periods for "
+    "arrival and departure."
+)
+DEPARTURE = hit(
+    "An F-1 student who has completed a course of study will be allowed an additional "
+    "30-day period to prepare for departure from the United States. An F-1 student "
+    "authorized to withdraw from classes will be allowed a 15-day period for departure."
+)
+
+
+def test_a_paragraph_of_only_numbers_joins_the_one_it_cites() -> None:
+    answer = "You may work twenty hours. Breaks are different.\n\n[1]"
+    tidy = tidy_citations(answer, [CAMPUS])
+    assert tidy == "You may work twenty hours. Breaks are different. [1]"
+    assert check_citations(tidy, [CAMPUS]).supported == 2
+    # Numbers first: the lone number belongs to the paragraph after it.
+    assert tidy_citations("[1]\nYou may work 20 hours.", [CAMPUS]) == (
+        "[1] You may work 20 hours."
+    )
+
+
+def test_a_last_sentence_cut_off_by_the_token_limit_is_dropped() -> None:
+    cut = "You may work 20 hours a week [1]. A student who withdraws gets a 15-day"
+    assert tidy_citations(cut, [CAMPUS]) == "You may work 20 hours a week [1]."
+    leading = "[1] You may work 20 hours a week. In the U.S. a student who withdraws"
+    assert tidy_citations(leading, [CAMPUS]) == "[1] You may work 20 hours a week."
+    for kept in [
+        "You may work 20 hours a week [1].",
+        "[1] You may work 20 hours",
+        "Ask your DSO. [1]",
+    ]:  # finished, or nothing finished to keep
+        assert tidy_citations(kept, [CAMPUS]) == kept
+
+
+def test_a_sentence_copying_another_passage_cites_that_passage() -> None:
+    copied = (
+        "[1] An F-1 student who has completed a course of study will be allowed an "
+        "additional 30-day period to prepare for departure from the United States."
+    )
+    tidy = tidy_citations(copied, [ADMISSION, DEPARTURE])
+    assert tidy.startswith("[2] An F-1 student")
+    assert check_citations(tidy, [ADMISSION, DEPARTURE]).checks[0].sources == [2]
+
+
+def test_a_figure_only_another_passage_has_moves_the_citation() -> None:
+    answer = "A student who withdraws gets 15 days [1]."
+    assert tidy_citations(answer, [ADMISSION, DEPARTURE]) == (
+        "A student who withdraws gets 15 days [2]."
+    )
+
+
+def test_a_right_or_unclear_citation_is_left_alone() -> None:
+    sources = [CAMPUS, DEPARTURE]
+    for answer in [
+        "You may work 20 hours a week while school is in session [1].",
+        "You may work 20 hours a week [1][2].",  # two numbers: not guessed
+        "You may work 25 hours a week [1].",  # no passage has 25
+        "You may work 20 hours a week [3].",  # no such source; the check flags it
+    ]:
+        assert tidy_citations(answer, sources) == answer
