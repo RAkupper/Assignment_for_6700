@@ -200,6 +200,39 @@ held (median 22.3 s, slowest 42.2 s, inside the 45 s SLO), and the deploy was th
 first with the `llm-weights` service, which ran and exited 0 under
 `docker compose up --wait`.
 
+### 0.9.2
+
+Testing the live site on Dec 2 found three ways the 1.5B model's answers lost their
+citations: a passage copied under another passage's number (the graduation question
+cited [1] but copied [2], so the page warned "15 is not in source [1]"), a last
+sentence cut off by the token limit, and a source number alone in the last
+paragraph. 0.9.2 repairs each before the check (`tidy_citations` in
+`generation/citations.py`), and selecting a citation no longer clears the answer.
+
+Before the deploy, all 26 questions were asked through the live 0.9.1 site and the
+new step was applied to those exact answers: 5 of 21 answers changed, sentences
+backed by their source went from 41 of 44 to 44 of 44, and no case's `answer_has` or
+`answer_lacks` result changed. Each renumbered citation now points at a passage
+sharing 96 to 100% of the sentence's words, against 13 to 30% for the one it had.
+
+`scripts/deploy.sh` on TEAM02 then ran the test set (`/data/eval-v0.9.2-20261202T232407Z.json`):
+
+| Metric | 0.9.1 (TEAM02, Dec 1) | 0.9.2 (TEAM02, Dec 2) |
+| --- | --- | --- |
+| All cases passed | 24/26 | 24/26 |
+| Correct source retrieved | 19/21 | 19/21 |
+| Correct source ranked first | 16/21 | 16/21 |
+| Answers with inline citations | 20/21 | 20/21 |
+| Sentences backed by their source | 35/41 | 34/42 |
+| Median seconds per question | 22.3 | 4.1 |
+
+The same two cases fail (`degree-years`, `opt-length`). All eight flagged sentences
+are in one answer: `j2-work` came back as Markdown headings and bullets with no
+source number at all, which no repair can fix; every sentence of every other answer
+was backed. The median is not comparable: the same 26 questions had been asked
+through the site an hour earlier (median 22.5 s then), so the model server most
+likely reused their processed prompts.
+
 ## Add a question
 
 Add an object to `questions.json`:
