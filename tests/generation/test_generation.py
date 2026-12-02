@@ -155,6 +155,16 @@ def test_uncited_answer_is_returned_without_retry_or_rejection(
     assert len(model.prompts) == 1
 
 
+def test_the_answer_is_tidied_before_it_is_checked(
+    generation: GenerationService,
+) -> None:
+    model = FakeModelClient(answer="Fixture answer.\n\n[1]")
+    result = generation.ask(QuestionRequest(question="Form I-983", k=1), model)
+    assert result.answer == "Fixture answer. [1]"
+    assert result.check is not None
+    assert result.check.checks[0].sources == [1]
+
+
 def test_parent_context_reaches_generation_prompt(
     api: tuple[TestClient, FakeModelClient],
     generation: GenerationService,

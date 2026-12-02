@@ -12,7 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from qdrant_client import models
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
-from myapp.generation.citations import check_citations
+from myapp.generation.citations import check_citations, tidy_citations
 from myapp.generation.schemas import Answer, QuestionRequest
 from myapp.model_client import (
     ModelClient,
@@ -208,7 +208,7 @@ class GenerationService:
         cuts = [excerpt(h, limit) for h in hits]
         prompt = build_prompt(request, [c[0] for c in cuts], [c[1] for c in cuts])
         # The model reads the excerpts; the user gets each passage in full (#47.3).
-        text = model.generate(prompt)
+        text = tidy_citations(model.generate(prompt), hits)
         return Answer(
             answer=text,
             sources=hits,

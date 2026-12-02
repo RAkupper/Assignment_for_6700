@@ -4,7 +4,23 @@ What changed for users in each release. The version lives in `pyproject.toml`;
 each release is a Git tag (`v0.2.0`) and an image in the GitHub Container Registry
 under the same tag. How to cut and deploy one: [docs/deployment.md](docs/deployment.md#release-and-deploy).
 
-## Unreleased
+## 0.9.2
+
+### Fixed
+- Selecting a citation in an answer ("[1]") cleared the answer and the question:
+  the link added a history entry with no question in it, and the handler that
+  brings a question back on Back or reload emptied the page. The citation now opens
+  and scrolls to its passage without leaving a history entry.
+- The model sometimes copied one passage and gave it another passage's number, so
+  the page warned that a figure was "not in source [1]". A sentence that copies a
+  passage it does not cite, or states a figure only another passage has, now cites
+  that passage.
+- An answer cut off by the token limit ended mid-sentence ("... will be allowed a
+  15-day"). The unfinished last sentence is now dropped when a finished one comes
+  before it.
+- A source number alone in the last paragraph ("...five years.\n\n[1]") backed
+  nothing, so every sentence above it was flagged as having no source. It now joins
+  the paragraph it belongs to.
 
 ### Documentation
 - The docs no longer describe the class Qwen 14B as part of the stack: it never
